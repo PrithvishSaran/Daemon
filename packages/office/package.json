@@ -1,0 +1,39 @@
+{
+  "name": "@daemon/office",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Office add-on for daemon: read, trace, edit, diff, check and render Word, Excel, PowerPoint and PDF files, the libraries to write them, and the office skills.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts"
+  },
+  "files": [
+    "src",
+    "skills",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dependencies": {
+    "docx": "9.16.0",
+    "exceljs": "4.4.0",
+    "fflate": "0.8.3",
+    "pdf-lib": "1.17.1",
+    "pptxgenjs": "4.0.1",
+    "unpdf": "2.2.1"
+  },
+  "engines": {
+    "dsh": "^0.2.2-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": [
+        "linux",
+        "win32",
+        "darwin"
+      ]
+    },
+    "manifestVersion": 1
+  }
+}

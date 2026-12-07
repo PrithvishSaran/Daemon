@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: daemon <daemon@localhost>
+Date: Mon, 16 Nov 2026 22:58:55 +0530
+Subject: [PATCH 4/5] fix(command-compact): keep /compact running when the
+ browser request drops
+
+The command's invocation signal is the HTTP request's own, which aborts when
+the browser merely loses the connection (backgrounded tab, reload, proxy). A
+manual compaction summarizes most of the conversation and can take minutes,
+so a dropped connection killed it mid-stream ("Request was aborted"). The
+compaction now runs on a signal the request cannot abort; the agent's own
+cancel still stops it through compactNow's maintenance signal.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ packages/compaction/command-compact/src/index.ts       | 10 ++++++++--
+ .../command-compact/tests/command-compact.spec.ts      |  8 ++++++--
+ 2 files changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/packages/compaction/command-compact/src/index.ts b/packages/compaction/command-compact/src/index.ts
+index 2e95de4ae4..73f4ead201 100644
+--- a/packages/compaction/command-compact/src/index.ts
++++ b/packages/compaction/command-compact/src/index.ts
+@@ -13,6 +13,13 @@ export const inject = ['commands', 'compaction']
+ 
+ const USAGE = 'Usage: /compact (no arguments)'
+ 
++/**
++ * Never aborts. Over HTTP the invocation signal is the request's, which also aborts when the
++ * browser merely drops the connection (backgrounded tab, reload, proxy), so it must not cancel a
++ * summary that can take minutes. The agent's own cancel still stops it through `compactNow`.
++ */
++const DETACHED = new AbortController().signal
++
+ /** Fail loudly if a locally closed union gains an unhandled member. */
+ /* v8 ignore start -- closed-union backstop is unreachable without violating the TypeScript contract */
+ function assertNever(value: never): never {
+@@ -64,7 +71,7 @@ async function executeCompact(
+     return { kind: 'error', text: USAGE }
+   }
+   try {
+-    const result = await ctx.compaction.compactNow(invocation.agent, invocation.signal, invocation.commandId)
++    const result = await ctx.compaction.compactNow(invocation.agent, DETACHED, invocation.commandId)
+     if (result === null) return { kind: 'success', text: 'No compactable history yet.' }
+     return {
+       kind: 'success',
+@@ -72,7 +79,6 @@ async function executeCompact(
+       sourceEventSeq: result.summarySeq,
+     }
+   } catch (error: unknown) {
+-    if (invocation.signal.aborted) return { kind: 'error', text: 'Compaction cancelled.' }
+     if (error instanceof ManualCompactionError) return expectedFailure(error)
+     throw error
+   }
+diff --git a/packages/compaction/command-compact/tests/command-compact.spec.ts b/packages/compaction/command-compact/tests/command-compact.spec.ts
+index 73f0cf9728..711e2fa4e0 100644
+--- a/packages/compaction/command-compact/tests/command-compact.spec.ts
++++ b/packages/compaction/command-compact/tests/command-compact.spec.ts
+@@ -173,7 +173,7 @@ describe('@deepseek-ai/dsh-command-compact registration', () => {
+ })
+ 
+ describe('/compact human command', () => {
+-  it('reports success with useful accounting and forwards the exact target and signal', async () => {
++  it('reports success with useful accounting and forwards the exact target with a signal the request cannot abort', async () => {
+     const test = await harness()
+     const controller = new AbortController()
+     const execution = await run(test, '', controller)
+@@ -183,7 +183,11 @@ describe('/compact human command', () => {
+       sourceEventSeq: RESULT.summarySeq,
+     })
+     expect(execution.commandId).toBe(expectLastLifecycle(test, '', execution.result))
+-    expect(test.compact.calls).toEqual([{ agent: test.agent, signal: controller.signal }])
++    expect(test.compact.calls.map(call => call.agent)).toEqual([test.agent])
++    // A dropped browser connection aborts the request signal; the summary must keep running.
++    controller.abort()
++    expect(test.compact.calls[0]?.signal).not.toBe(controller.signal)
++    expect(test.compact.calls[0]?.signal.aborted).toBe(false)
+   })
+ 
+   it('returns direct no-history and argument-rejection results', async () => {

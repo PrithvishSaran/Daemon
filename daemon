@@ -1,0 +1,7 @@
+#!/bin/sh
+# daemon's command line. Uses the Node the installer fetched, else the one on PATH.
+self=$(readlink -f "$0" 2>/dev/null || echo "$0")
+here=$(cd "$(dirname "$self")" && pwd -P)
+node="$here/../.tools/node/bin/node"
+[ -x "$node" ] || node=node
+exec "$node" "$here/installer/src/main.ts" "$@"

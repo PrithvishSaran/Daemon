@@ -1,0 +1,33 @@
+{
+  "name": "@daemon/console",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "daemon inside its own dsh app: Settings > Daemon (chat platforms, bot tokens, settings) and the console agent's tools, so the app's chat knows and changes daemon.",
+  "exports": {
+    ".": "./src/plugin.ts",
+    "./tools": "./src/tools-plugin.ts",
+    "./skill": "./src/skill.ts",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  },
+  "files": [
+    "src",
+    "skills",
+    "lib/client.js"
+  ],
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/adapter-fake": "workspace:*",
+    "@daemon/kernel": "workspace:*",
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis"
+  }
+}

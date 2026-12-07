@@ -1,0 +1,32 @@
+{
+  "name": "@daemon/openui-renderer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Build-only source of @daemon/openui's show_ui card: the OpenUI library vendored from thesysdev/open-intelligent-ui (MIT, see LICENSE). Not a workspace package; builds into ../lib.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@openuidev/lang-core": "1.0.0",
+    "@openuidev/react-lang": "1.0.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.25.12",
+    "katex": "0.16.47",
+    "lucide-react": "0.562.0",
+    "maplibre-gl": "6.14.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "zod": "4.6.6"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "@openuidev/lang-core": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@daemon/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host side of daemon: kernel RPC client, read-only os.db handle, message-source declarations.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-llm": "link:../../../deepseek-harness/packages/llm/llm"
+  }
+}

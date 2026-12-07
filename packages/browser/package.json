@@ -1,0 +1,37 @@
+{
+  "name": "@daemon/browser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A real Chromium for daemon's agents: sessions any agent can spin up over Playwright MCP, logins the owner performs in a live view, and network rules enforced outside the page.",
+  "exports": {
+    ".": "./src/host-plugin.ts",
+    "./tools": "./src/tools-plugin.ts",
+    "./endpoint": "./src/paths.ts",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  },
+  "files": [
+    "src",
+    "lib/client.js",
+    "README.md"
+  ],
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "@daemon/resources": "workspace:*",
+    "@daemon/site-link": "workspace:*",
+    "@deepseek-ai/dsh-mcp-client": "link:../../../deepseek-harness/packages/mcp/mcp-client",
+    "@deepseek-ai/node-addon-system": "link:../../../deepseek-harness/native/system/packages/entry",
+    "@playwright/mcp": "0.0.80",
+    "playwright-core": "1.63.0-alpha-2026-08-31"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis"
+  }
+}

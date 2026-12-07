@@ -1,0 +1,11 @@
+{
+  "name": "@daemon/adapter-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The owner's chat in daemon's panel: messages typed in the token-gated panel enter the kernel like any platform's.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  }
+}

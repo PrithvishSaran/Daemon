@@ -1,0 +1,21 @@
+{
+  "name": "@daemon/resources",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "What this machine can take right now: live RAM, CPU, disk and GPU readings, a verdict on planned work, and the agent tool and context that carry both.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "dependencies": {
+    "@deepseek-ai/dsh-llm": "link:../../../deepseek-harness/packages/llm/llm"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@daemon/desk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Desk: daemon's conversation lane in the dsh host, one session per conversation burst.",
+  "exports": {
+    ".": "./src/desk.ts",
+    "./plugin": "./src/plugin.ts",
+    "./dsh-seams": "./src/dsh-seams.ts",
+    "./memory-runner": "./src/memory-runner.ts"
+  },
+  "dependencies": {
+    "@daemon/console": "workspace:*",
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "@daemon/gateway": "workspace:*",
+    "@daemon/memory": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis",
+    "@daemon/kernel": "workspace:*",
+    "@daemon/adapter-fake": "workspace:*"
+  }
+}

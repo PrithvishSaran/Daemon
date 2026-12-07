@@ -1,0 +1,18 @@
+{
+  "name": "@daemon/memory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host side of memory: Level 0 recall over the read-only os.db, the trust filter, the context block and the Desk's memory tools; Level 1's deriver, dream and ask on dsh subagents.",
+  "exports": { ".": "./src/index.ts", "./search-plugin": "./src/search-plugin.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/kernel": "workspace:*",
+    "@daemon/adapter-fake": "workspace:*",
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis",
+    "@deepseek-ai/dsh-tools": "link:../../../deepseek-harness/packages/core/tools"
+  }
+}

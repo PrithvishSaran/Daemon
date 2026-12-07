@@ -1,0 +1,19 @@
+{
+  "name": "@daemon/supervisor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Starts the kernel, then the dsh host; health, restart with backoff, STOP file, log rotation.",
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "yaml": "2.9.0",
+    "zod": "4.4.3"
+  },
+  "exports": {
+    "./config": "./src/config.ts"
+  }
+}

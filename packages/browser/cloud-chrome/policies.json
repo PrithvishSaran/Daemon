@@ -1,0 +1,23 @@
+{
+  "BrowserSignin": 0,
+  "RestoreOnStartup": 1,
+  "SyncDisabled": true,
+  "BrowserAddPersonEnabled": false,
+  "BrowserGuestModeEnabled": false,
+  "DeveloperToolsAvailability": 1,
+  "PasswordManagerEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "DefaultNotificationsSetting": 2,
+  "DownloadRestrictions": 3,
+  "AllowFileSelectionDialogs": false,
+  "URLBlocklist": ["file://*"],
+  "CommandLineFlagSecurityWarningsEnabled": false,
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "Bing",
+  "DefaultSearchProviderKeyword": "bing.com",
+  "DefaultSearchProviderSearchURL": "https://www.bing.com/search?q={searchTerms}",
+  "DefaultSearchProviderSuggestURL": "https://www.bing.com/osjson.aspx?query={searchTerms}",
+  "ExtensionInstallForcelist": ["ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx"],
+  "ExtensionInstallAllowlist": ["ddkjiahejlhfcafbddmgiahcphecmpfh"],
+  "ExtensionInstallBlocklist": ["*"]
+}

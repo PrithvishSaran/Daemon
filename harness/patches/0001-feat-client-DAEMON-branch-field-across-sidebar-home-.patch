@@ -1,0 +1,1247 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: daemon <daemon@localhost>
+Date: Mon, 9 Nov 2026 22:36:08 +0530
+Subject: [PATCH 1/5] feat(client): DAEMON branch field across sidebar, home
+ and composer
+
+Port DAEMON's branch field (lines of letters along eight curves, a passing
+light, a slow sway) into ui-brand-official as one field shared by three
+surfaces, so the lines run on across column borders:
+
+- conversation.hero.frame: a layer on the blank home, where the field sits high
+- sidebar.backdrop (new, ui-sidebar): the sidebar root now isolates stacking,
+  except under the Windows Electron caption, whose fixed controls must stay on top
+- conversation.composer.backdrop (new, ui-conversation): rendered inside the
+  docked composer seat in the active phase, above the transcript fade
+
+In a Session the field glides down into a band through the composer card.
+Observers run only while a surface shows the field; reduced motion draws one
+still frame.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/subsystems/slots.md                      |   5 +-
+ docs/subsystems/slots.zh.md                   |   5 +-
+ .../client/ui-brand-official/README.i18n.yaml |  11 +-
+ packages/client/ui-brand-official/README.md   |  10 +-
+ .../client/ui-brand-official/README.zh.md     |  10 +-
+ .../client/branches/BranchLayers.module.css   |  49 +++
+ .../src/client/branches/BranchLayers.tsx      |  55 +++
+ .../src/client/branches/field.ts              | 410 ++++++++++++++++++
+ .../ui-brand-official/src/client/index.ts     |  21 +-
+ .../tests/branch-field.client.spec.ts         | 136 ++++++
+ .../tests/browser-plugin.client.spec.tsx      |  33 +-
+ .../client/ui-conversation/README.i18n.yaml   |   4 +-
+ packages/client/ui-conversation/README.md     |   2 +
+ packages/client/ui-conversation/README.zh.md  |   2 +
+ .../ui-conversation/src/client/apply.ts       |   1 +
+ .../src/client/contract/slots.ts              |   7 +
+ .../client/skeleton/ConversationContent.tsx   |   1 +
+ packages/client/ui-sidebar/README.i18n.yaml   |   4 +-
+ packages/client/ui-sidebar/README.md          |   2 +
+ packages/client/ui-sidebar/README.zh.md       |   2 +
+ .../src/client/SidebarRoot.module.css         |   9 +
+ .../ui-sidebar/src/client/SidebarRoot.tsx     |   1 +
+ .../ui-sidebar/src/client/contract/slots.ts   |   7 +
+ .../client/ui-sidebar/src/client/index.ts     |   1 +
+ .../sidebar-snapshot.client.spec.tsx.snap     |  20 +
+ .../tests/sidebar-root.client.spec.tsx        |   1 +
+ 26 files changed, 781 insertions(+), 28 deletions(-)
+ create mode 100644 packages/client/ui-brand-official/src/client/branches/BranchLayers.module.css
+ create mode 100644 packages/client/ui-brand-official/src/client/branches/BranchLayers.tsx
+ create mode 100644 packages/client/ui-brand-official/src/client/branches/field.ts
+ create mode 100644 packages/client/ui-brand-official/tests/branch-field.client.spec.ts
+
+diff --git a/docs/subsystems/slots.md b/docs/subsystems/slots.md
+index d13357d0b2..b3305f7788 100644
+--- a/docs/subsystems/slots.md
++++ b/docs/subsystems/slots.md
+@@ -195,7 +195,10 @@ Factory: conversation.content [ConversationContent]
+ │  └─ id=queue [QueueDock]
+ │     └─ calls Factory: conversation.user.text
+ ├─ conversation.hero.frame [hoc]
+-│  └─ id=pixel-whale [PixelWhale]
++│  ├─ id=pixel-whale [PixelWhale]
++│  └─ id=branch-field [ConversationBranches]
++├─ conversation.composer.backdrop [list]
++│  └─ id=branch-field [BackdropBranches]
+ ├─ conversation.hero.brand.mark
+ ├─ conversation.hero.workspace
+ │  └─ conversation.hero.workspace.directoryFlow
+diff --git a/docs/subsystems/slots.zh.md b/docs/subsystems/slots.zh.md
+index 61014d4418..d3a4840456 100644
+--- a/docs/subsystems/slots.zh.md
++++ b/docs/subsystems/slots.zh.md
+@@ -197,7 +197,10 @@ Factory: conversation.content [ConversationContent]
+ │  └─ id=queue [QueueDock]
+ │     └─ calls Factory: conversation.user.text
+ ├─ conversation.hero.frame [hoc]
+-│  └─ id=pixel-whale [PixelWhale]
++│  ├─ id=pixel-whale [PixelWhale]
++│  └─ id=branch-field [ConversationBranches]
++├─ conversation.composer.backdrop [list]
++│  └─ id=branch-field [BackdropBranches]
+ ├─ conversation.hero.brand.mark
+ ├─ conversation.hero.workspace
+ │  └─ conversation.hero.workspace.directoryFlow
+diff --git a/packages/client/ui-brand-official/README.i18n.yaml b/packages/client/ui-brand-official/README.i18n.yaml
+index ae7e1f61bc..301580b651 100644
+--- a/packages/client/ui-brand-official/README.i18n.yaml
++++ b/packages/client/ui-brand-official/README.i18n.yaml
+@@ -9,8 +9,8 @@
+   en: 7cee1be833cea807
+   zh: 9953e1b38cb23d34
+ /deepseek-ai-dsh-client-ui-brand-official/summary:
+-  en: 784b8216e88b0578
+-  zh: 70165dea21d9a2ab
++  en: d3b2f6575c0444d7
++  zh: 4d2e22cd571713d0
+ /deepseek-ai-dsh-client-ui-brand-official/table-of-contents:
+   en: d152484eb41ac6b4
+   zh: 09388d293f9be9cb
+@@ -23,9 +23,12 @@
+ /deepseek-ai-dsh-client-ui-brand-official/use-this-package/home-feedback:
+   en: f79f52c71a3d1491
+   zh: bda67c8b4050316a
++/deepseek-ai-dsh-client-ui-brand-official/use-this-package/branch-field:
++  en: b7b3efa7d28568d8
++  zh: 8db624246fbc8d31
+ /deepseek-ai-dsh-client-ui-brand-official/use-this-package/replacing-the-brand:
+-  en: 3fd4b315b27cfa23
+-  zh: 8f76a10d642a5811
++  en: 762e997b6186a1ec
++  zh: 4f3a04ee5f84c4d9
+ /deepseek-ai-dsh-client-ui-brand-official/understand-the-implementation:
+   en: 4b59ceb74b5c9d1e
+   zh: c22bcc7d7344fe12
+diff --git a/packages/client/ui-brand-official/README.md b/packages/client/ui-brand-official/README.md
+index 42df355112..8163774459 100644
+--- a/packages/client/ui-brand-official/README.md
++++ b/packages/client/ui-brand-official/README.md
+@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
+ 
+ ## Summary
+ 
+-This package supplies a click-triggered pixel whale on the blank home and gives an `official` client build the DeepSeek Harness sidebar artwork. The shipped Web and Desktop compositions load it by default. Other build profiles retain their existing branding. The hero mark stays on its animated fish fallback. The background owns only temporary canvas resources and adds no model requests.
++This package supplies a click-triggered pixel whale on the blank home, an ambient branch field of drifting letters behind the sidebar, the home and the composer, and gives an `official` client build the DeepSeek Harness sidebar artwork. The shipped Web and Desktop compositions load it by default. Other build profiles retain their existing branding. The hero mark stays on its animated fish fallback. The background owns only temporary canvas resources and adds no model requests.
+ 
+ ## Table of Contents
+ 
+@@ -39,9 +39,15 @@ The whale uses very faint neutral theme ink, appearing as a subtle background te
+ 
+ The artwork values are fixed and the row takes no configuration. This is built-in presentation, without a separately installed bundle or Plugins-page toggle.
+ 
++### Branch field
++
++Lines of random monospace letters lie along eight fixed curves drawn across the whole window. The sidebar (`sidebar.backdrop`), the home (`conversation.hero.frame`) and the docked composer seat (`conversation.composer.backdrop`) each paint the part of one shared field beneath them, so a line runs on across the column border instead of each surface drawing its own copy. A light travels along each line about every ten seconds; letters it reaches change every few frames and take the send button's accent, then settle back to the secondary label ink. Each line also sways along a slow travelling wave.
++
++On the blank home the field sits high, near the headline. Once a Session is open it glides down over 1.1 seconds, levels out where it crosses the composer and draws together into a band through the composer card's middle; the card itself covers the letters behind it. Starting a New Session sends it back up. Strength is 50% in the sidebar, 62% on the home and 80% around the composer. Reduced motion draws one still frame; forced colors hide the field. The field holds its observers only while a surface shows it, draws at most thirty frames a second, and pauses while the page is hidden.
++
+ ### Replacing the brand
+ 
+-A deployment with its own identity leaves this package out and composes another package that occupies the sidebar slots and the `conversation.hero.frame` layer — and the hero-mark slot, which this package leaves on its fallback. Occupying a slot is the only composition route; the artwork identity is not configurable.
++A deployment with its own identity leaves this package out and composes another package that occupies the sidebar slots, the `conversation.hero.frame` layer and both backdrop lists — and the hero-mark slot, which this package leaves on its fallback. Occupying a slot is the only composition route; the artwork identity is not configurable.
+ 
+ -----
+ 
+diff --git a/packages/client/ui-brand-official/README.zh.md b/packages/client/ui-brand-official/README.zh.md
+index 5ef55832a4..92b45418c6 100644
+--- a/packages/client/ui-brand-official/README.zh.md
++++ b/packages/client/ui-brand-official/README.zh.md
+@@ -9,7 +9,7 @@ kind: "package-reference"
+ 
+ ## 概述
+ 
+-本包在空白首页提供点击浮出的像素鲸鱼，并让以 `official` profile 构建的客户端显示 DeepSeek Harness 侧栏品牌图形。随产品提供的 Web 与 Desktop 组合默认加载本包。其他构建 profile 保留原有品牌。首屏标志仍使用动画鱼回退。背景只持有临时 Canvas 资源，不增加模型请求。
++本包在空白首页提供点击浮出的像素鲸鱼，在侧栏、首页和输入框后方提供由漂移字母组成的环境分支字段，并让以 `official` profile 构建的客户端显示 DeepSeek Harness 侧栏品牌图形。随产品提供的 Web 与 Desktop 组合默认加载本包。其他构建 profile 保留原有品牌。首屏标志仍使用动画鱼回退。背景只持有临时 Canvas 资源，不增加模型请求。
+ 
+ ## 目录
+ 
+@@ -39,9 +39,15 @@ kind: "package-reference"
+ 
+ 图形参数固定，本行不接受配置。这是内置呈现，没有需要单独安装的 Bundle 或插件页面开关。
+ 
++### 分支字段
++
++随机等宽字母沿八条固定曲线排布，横跨整个窗口。侧栏（`sidebar.backdrop`）、首页（`conversation.hero.frame`）和停靠的输入框座位（`conversation.composer.backdrop`）各自绘制同一字段中位于其下方的部分，因此线条跨越列边界连续延伸，而不是每个区域各画一份。每条线约每十秒有一道光沿线经过；光到达的字母每隔几帧变换一次并呈现发送按钮的强调色，随后恢复为次级标签墨色。每条线还沿缓慢的行波轻微摆动。
++
++在空白首页上字段位置偏高，靠近标题。会话打开后，它在 1.1 秒内下滑，在穿过输入框处变平，并收拢成一条穿过输入卡片中部的光带；卡片本身遮住其后的字母。新建会话会让它回到高处。强度在侧栏为 50%，首页为 62%，输入框周围为 80%。减少动态效果时只绘制一帧静止画面；强制颜色模式下隐藏字段。字段仅在有区域显示时持有观察器，每秒最多绘制三十帧，并在页面隐藏时暂停。
++
+ ### 替换品牌
+ 
+-自有身份的部署不组合本包，而是组合另一个占据侧栏 slot 和 `conversation.hero.frame` 层——以及本包留给回退的首屏标志 slot——的包。占据 slot 是唯一的组合路径；品牌图形身份不可配置。
++自有身份的部署不组合本包，而是组合另一个占据侧栏 slot、`conversation.hero.frame` 层和两个背景 list——以及本包留给回退的首屏标志 slot——的包。占据 slot 是唯一的组合路径；品牌图形身份不可配置。
+ 
+ -----
+ 
+diff --git a/packages/client/ui-brand-official/src/client/branches/BranchLayers.module.css b/packages/client/ui-brand-official/src/client/branches/BranchLayers.module.css
+new file mode 100644
+index 0000000000..cc1114d491
+--- /dev/null
++++ b/packages/client/ui-brand-official/src/client/branches/BranchLayers.module.css
+@@ -0,0 +1,49 @@
++/* Layout-neutral: the wrapped scroll body stays a direct flex item of the Conversation body. */
++.layer {
++  display: contents;
++}
++
++/* Every host is a stacking context, so -1 lands above its fill and below its content.
++   Resting letters use the secondary label ink; the passing light uses the send button's accent. */
++.conversation,
++.sidebar,
++.composer {
++  --branch-light: var(--dsw-alias-button-info-fill);
++  position: absolute;
++  inset: 0;
++  z-index: -1;
++  width: 100%;
++  height: 100%;
++  display: block;
++  pointer-events: none;
++  color: var(--dsw-alias-label-secondary);
++  font-family: var(--ds-font-family-code);
++}
++
++/* Chrome reads a step quieter than the open space of the home. */
++.sidebar {
++  opacity: 0.5;
++}
++
++/* The Conversation root isolates stacking only on the home; elsewhere this layer would sit
++   under the root's fill, so it hides and the field skips it. */
++.conversation {
++  opacity: 0.62;
++}
++
++.conversation:not([data-home]) {
++  display: none;
++}
++
++/* In a Session the field has moved down into a band through the composer, away from the messages. */
++.composer {
++  opacity: 0.8;
++}
++
++@media (forced-colors: active) {
++  .conversation,
++  .sidebar,
++  .composer {
++    display: none;
++  }
++}
+diff --git a/packages/client/ui-brand-official/src/client/branches/BranchLayers.tsx b/packages/client/ui-brand-official/src/client/branches/BranchLayers.tsx
+new file mode 100644
+index 0000000000..ebf2b8569e
+--- /dev/null
++++ b/packages/client/ui-brand-official/src/client/branches/BranchLayers.tsx
+@@ -0,0 +1,55 @@
++/** The branch field's two surfaces: a frame layer below the Conversation content and a sidebar backdrop. */
++import { useCallback, useEffect, useRef, type ReactNode } from 'react'
++import type { HeroFrameOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
++import type { BranchField } from './field.ts'
++import css from './BranchLayers.module.css'
++
++/**
++ * Bind a canvas to the field for as long as it is mounted.
++ * @param field - the shared field.
++ * @returns the canvas ref callback and the attached canvas.
++ */
++function useFieldCanvas(field: BranchField) {
++  const detach = useRef<(() => void) | undefined>(undefined)
++  const canvas = useRef<HTMLCanvasElement | null>(null)
++  const ref = useCallback((el: HTMLCanvasElement | null) => {
++    detach.current?.()
++    detach.current = el === null ? undefined : field.attach(el)
++    canvas.current = el
++  }, [field])
++  return { ref, canvas }
++}
++
++/**
++ * Create the Conversation frame layer: the field behind the scroll body, high on the blank home and gathered around
++ * the composer once a Session is open.
++ * @param field - the shared field.
++ * @returns the `conversation.hero.frame` occupant.
++ */
++export function createConversationBranches(field: BranchField) {
++  return function ConversationBranches({ hero, children }: HeroFrameOwnerProps & { children: ReactNode }) {
++    const { ref, canvas } = useFieldCanvas(field)
++    useEffect(() => {
++      if (canvas.current !== null) field.setHome(canvas.current, hero)
++    }, [hero, canvas])
++    return (
++      <div className={css.layer}>
++        <canvas ref={ref} className={css.conversation} data-branch-field="conversation" data-home={hero || undefined} aria-hidden="true" />
++        {children}
++      </div>
++    )
++  }
++}
++
++/**
++ * Create a plain backdrop surface: the same field, so its lines run on across the surface's border.
++ * @param field - the shared field.
++ * @param surface - which seat the canvas fills; it selects the canvas styling.
++ * @returns the `sidebar.backdrop` or `conversation.composer.backdrop` occupant.
++ */
++export function createBackdropBranches(field: BranchField, surface: 'sidebar' | 'composer') {
++  return function BackdropBranches() {
++    const { ref } = useFieldCanvas(field)
++    return <canvas ref={ref} className={css[surface]} data-branch-field={surface} aria-hidden="true" />
++  }
++}
+diff --git a/packages/client/ui-brand-official/src/client/branches/field.ts b/packages/client/ui-brand-official/src/client/branches/field.ts
+new file mode 100644
+index 0000000000..035bcb2e89
+--- /dev/null
++++ b/packages/client/ui-brand-official/src/client/branches/field.ts
+@@ -0,0 +1,410 @@
++/**
++ * The branch field: lines of letters laid along eight curves drawn across the whole window. Every attached canvas
++ * paints the part of the one field that lies beneath it, so the lines run on from the sidebar into the Conversation
++ * instead of each surface drawing a copy of its own. A light runs along each branch: the letters it reaches change
++ * fast and take the light colour, then settle once it has passed. Each branch sways along a slow travelling wave.
++ * On the blank home the field sits high; once a Session is open it glides down, levels out and draws together into
++ * a band that runs behind the composer card.
++ */
++
++/** The curves of the original artwork, in its 1600 by 600 frame (M, C and S commands only). */
++const CURVES = [
++  'M-80 385 C210 420 335 340 570 358 S960 422 1260 348 S1490 304 1680 333',
++  'M240 378 C410 377 466 310 600 280 S955 257 1150 181 S1460 112 1680 143',
++  'M498 352 C685 342 694 455 930 467 S1360 433 1680 533',
++  'M620 276 C734 262 766 202 874 170 S1260 166 1560 32',
++  'M822 395 C944 411 1015 323 1157 295 S1398 300 1700 237',
++  'M870 464 C1060 491 1103 565 1440 574',
++  'M1120 192 C1237 155 1310 210 1640 188',
++  'M110 403 C232 427 233 477 460 497 S635 521 760 559',
++]
++const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'.split('')
++const FONT = 12
++const STEP = 10
++/** How strongly the artwork showed along a curve's width and down the field. */
++const ACROSS: readonly (readonly [number, number])[] = [[0, 0], [0.25, 0.45], [0.65, 1], [1, 0]]
++const DOWN: readonly (readonly [number, number])[] = [[0, 0], [0.3, 0.7], [0.65, 1], [1, 0]]
++const GLIDE_MS = 1100
++/** Thirty frames a second is enough for letters; the rest is battery. */
++const FRAME_MS = 32
++const COMPOSER = '[data-composer-card]'
++
++interface Glyph {
++  run: number
++  /** Distance along the curve. */
++  s: number
++  x: number
++  y: number
++  /** Unit tangent (never pointing left, so letters stay upright) and normal. */
++  c: number
++  sn: number
++  nx: number
++  ny: number
++  fade: number
++  ch: number
++  next: number
++  /** Where the current frame draws it: position, rotation, opacity and how much the light lifts it. */
++  dx: number
++  dy: number
++  rc: number
++  rs: number
++  alpha: number
++  lift: number
++}
++
++interface Run {
++  speed: number
++  cycle: number
++  lead: number
++  offset: number
++  tail: number
++  phase: number
++  head: number
++}
++
++/** Where the field is moved to: turned `tilt` radians about the pivot, squashed toward it, then shifted down. */
++interface Placement { shift: number; tilt: number; squash: number }
++
++interface Layer {
++  canvas: HTMLCanvasElement
++  ctx: CanvasRenderingContext2D
++  rect: DOMRect | undefined
++  /** Whether this layer frames a blank home; undefined for layers that do not know. */
++  home: boolean | undefined
++}
++
++interface Atlas { key: string; sheet: HTMLCanvasElement; cw: number; ch: number }
++
++/** Observers held only while a canvas is attached. */
++interface Watch { motion: MediaQueryList; sizes: ResizeObserver; theme: MutationObserver }
++
++/** A live field shared by every surface that shows it. */
++export interface BranchField {
++  /**
++   * Paint the field into a canvas until the returned function is called.
++   * @param canvas - an absolutely positioned canvas styled with the resting `color`, `--branch-light` and a mono face.
++   * @returns the detach function.
++   */
++  attach: (canvas: HTMLCanvasElement) => () => void
++  /**
++   * Report whether a canvas frames the blank home; the field sits high while any attached canvas does.
++   * @param canvas - an attached canvas.
++   * @param home - whether its surface shows the blank home.
++   */
++  setHome: (canvas: HTMLCanvasElement, home: boolean) => void
++  /** Stop drawing and release every observer. */
++  dispose: () => void
++}
++
++/** Piecewise-linear interpolation through `stops`, flat beyond the ends. */
++function ramp(stops: readonly (readonly [number, number])[], t: number): number {
++  let prev: readonly [number, number] | undefined
++  for (const stop of stops) {
++    if (t <= stop[0]) return prev === undefined ? stop[1] : prev[1] + (stop[1] - prev[1]) * (t - prev[0]) / (stop[0] - prev[0])
++    prev = stop
++  }
++  return prev?.[1] ?? 0
++}
++
++/** Points along one curve, in the artwork's frame. */
++function trace(d: string): [number, number][] {
++  const n = d.match(/[MCS]|-?[\d.]+/g) ?? []
++  const pts: [number, number][] = []
++  let i = 0
++  let cmd: string | undefined = ''
++  let x = 0, y = 0, cx = 0, cy = 0
++  const num = (): number => Number(n[i++])
++  const cubic = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void => {
++    for (let k = 1; k <= 32; k++) {
++      const t = k / 32, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t
++      pts.push([a * x + b * x1 + c * x2 + e * x3, a * y + b * y1 + c * y2 + e * y3])
++    }
++    cx = x2; cy = y2; x = x3; y = y3
++  }
++  while (i < n.length) {
++    if (/[MCS]/.test(n[i] ?? '')) cmd = n[i++]
++    if (cmd === 'M') { x = num(); y = num(); cx = x; cy = y; pts.push([x, y]) }
++    else if (cmd === 'C') cubic(num(), num(), num(), num(), num(), num())
++    else cubic(2 * x - cx, 2 * y - cy, num(), num(), num(), num())
++  }
++  return pts
++}
++
++/**
++ * Create the field. Nothing is drawn until a canvas attaches.
++ * @returns the shared field.
++ */
++export function createBranchField(): BranchField {
++  const layers = new Map<HTMLCanvasElement, Layer>()
++  let watching: Watch | undefined
++  let glyphs: Glyph[] = []
++  let runs: Run[] = []
++  let windowKey = ''
++  let atlas: Atlas | undefined
++  let from: Placement = { shift: 0, tilt: 0, squash: 1 }
++  let to: Placement = from
++  let moved = 0
++  let pivot = { x: 0, y: 0 }
++  let loop = 0
++  let syncFrame = 0
++  let last = 0
++  let composer: Element | null = null
++  let disposed = false
++
++  const still = (): boolean => watching?.motion.matches ?? true
++  const schedule = (): void => {
++    if (watching !== undefined && syncFrame === 0) syncFrame = requestAnimationFrame(sync)
++  }
++
++  /** One letter every STEP pixels along each curve; the field covers the window and sits a little high. */
++  function layout(): void {
++    const h = Math.max(innerHeight, innerWidth * 0.375), w = h * 8 / 3
++    const left = (innerWidth - w) / 2, top = -0.18 * innerHeight, k = w / 1600, now = performance.now()
++    glyphs = []; runs = []
++    for (const d of CURVES) {
++      const run = runs.length
++      const pts = trace(d), xs = pts.map(p => p[0])
++      const minX = Math.min(...xs), spanX = Math.max(...xs) - minX
++      let s = 0, next = 0
++      let prev: [number, number] | undefined
++      for (const [bx, by] of pts) {
++        const [ax, ay] = prev ?? [bx, by]
++        prev = [bx, by]
++        const ddx = (bx - ax) * k, ddy = (by - ay) * k, len = Math.hypot(ddx, ddy)
++        if (len === 0) continue
++        while (next <= s + len) {
++          const f = (next - s) / len, vx = ax + (bx - ax) * f, vy = ay + (by - ay) * f
++          const x = left + vx * k, y = top + vy * k
++          const fade = ramp(ACROSS, (vx - minX) / spanX) * ramp(DOWN, vy / 600)
++          if (fade > 0.03 && x > -20 && x < innerWidth + 20) {
++            const c = Math.abs(ddx) / len, sn = (ddx < 0 ? -ddy : ddy) / len
++            glyphs.push({ run, s: next, x, y, c, sn, nx: -sn, ny: c, fade,
++              ch: Math.random() * LETTERS.length | 0, next: now + Math.random() * 2400,
++              dx: x, dy: y, rc: 1, rs: 0, alpha: 0, lift: 0 })
++          }
++          next += STEP
++        }
++        s += len
++      }
++      // A light passes about every ten seconds; between passes it rests off the curve.
++      const speed = 230 + Math.random() * 110, rest = 700
++      runs.push({ speed, cycle: s + rest, lead: rest / 2, offset: Math.random() * (s + rest),
++        tail: 220 + Math.random() * 160, phase: Math.random() * 6.28, head: 0 })
++    }
++  }
++
++  function placement(now: number): Placement & { moving: boolean } {
++    const p = still() ? 1 : Math.min(1, Math.max(0, (now - moved) / GLIDE_MS))
++    const e = 1 - (1 - p) ** 3
++    const mix = (key: keyof Placement): number => from[key] + (to[key] - from[key]) * e
++    return { shift: mix('shift'), tilt: mix('tilt'), squash: mix('squash'), moving: p < 1 }
++  }
++
++  /**
++   * In a Session the field turns level where it crosses the composer (at most 15 degrees), draws its lines together
++   * into a band about as tall as the card and moves down until that band runs through the card's middle.
++   */
++  function low(): Placement {
++    const none = { shift: 0, tilt: 0, squash: 1 }
++    const box = composer?.getBoundingClientRect()
++    if (box === undefined || box.height === 0) return none
++    const near = glyphs.filter(g => g.fade > 0.3 && g.x > box.left - 240 && g.x < box.right + 240)
++    if (near.length < 8) return none
++    // The slope of those letters, the brightest weighing most: they are the ones the eye follows.
++    let w = 0, mx = 0, my = 0, sxy = 0, sxx = 0
++    for (const g of near) { const k = g.fade ** 2; w += k; mx += k * g.x; my += k * g.y }
++    mx /= w; my /= w
++    for (const g of near) { const k = g.fade ** 2; sxy += k * (g.x - mx) * (g.y - my); sxx += k * (g.x - mx) ** 2 }
++    const tilt = Math.max(-0.26, Math.min(0.26, -Math.atan2(sxy, sxx)))
++    const cx = (box.left + box.right) / 2, cos = Math.cos(tilt), sin = Math.sin(tilt)
++    pivot = { x: cx, y: my }
++    const rows = near.map(g => ({ y: (g.x - cx) * sin + (g.y - my) * cos, w: g.fade ** 2 }))
++    const weight = rows.reduce((sum, r) => sum + r.w, 0)
++    const mean = rows.reduce((sum, r) => sum + r.w * r.y, 0) / weight
++    const spread = Math.sqrt(rows.reduce((sum, r) => sum + r.w * (r.y - mean) ** 2, 0) / weight) || 1
++    const squash = Math.min(1, Math.max(0.08, box.height * 0.3 / spread))
++    return { shift: Math.round(box.top + box.height / 2 - my - mean * squash), tilt, squash }
++  }
++
++  /** The letters drawn once in the canvas face: resting colour in row 0, `--branch-light` in row 1. */
++  function sheetFor(canvas: HTMLCanvasElement, dpr: number): Atlas {
++    const style = getComputedStyle(canvas)
++    const light = style.getPropertyValue('--branch-light').trim() || style.color
++    const key = `${style.color}|${light}|${style.fontFamily}|${dpr}`
++    if (atlas?.key === key) return atlas
++    const cw = Math.ceil(FONT * 0.75 * dpr) + 2, ch = Math.ceil(FONT * 1.4 * dpr)
++    const sheet = document.createElement('canvas')
++    sheet.width = cw * LETTERS.length; sheet.height = ch * 2
++    const g = sheet.getContext('2d')
++    if (g !== null) {
++      g.font = `500 ${FONT * dpr}px ${style.fontFamily}`
++      g.textAlign = 'center'; g.textBaseline = 'middle'
++      ;[style.color, light].forEach((colour, row) => {
++        g.fillStyle = colour
++        LETTERS.forEach((letter, i) => { g.fillText(letter, i * cw + cw / 2, row * ch + ch / 2) })
++      })
++    }
++    atlas = { key, sheet, cw, ch }
++    return atlas
++  }
++
++  function draw(now: number): void {
++    const live = [...layers.values()].filter(l => l.rect !== undefined)
++    const first = live[0]
++    if (first === undefined || glyphs.length === 0) return
++    const dpr = Math.min(2, devicePixelRatio || 1)
++    const { sheet, cw, ch } = sheetFor(first.canvas, dpr)
++    const dw = cw / dpr, dh = ch / dpr, frozen = still()
++    for (const run of runs) run.head = frozen ? -1e9 : (run.offset + run.speed * now / 1000) % run.cycle - run.lead
++    const sway = frozen ? 0 : now / 6500 * 2 * Math.PI
++    const { shift, tilt, squash, moving } = placement(now)
++    const cos = Math.cos(tilt), sin = Math.sin(tilt)
++    for (const g of glyphs) {
++      const run = runs[g.run]
++      if (run === undefined) continue
++      const d = run.head - g.s
++      let l = 0
++      if (d >= 0 && d < run.tail) l = (1 - d / run.tail) ** 2
++      else if (d < 0 && d > -16) l = (1 + d / 16) * 0.5
++      // Where the light is, and everywhere while the field glides, letters change every frame or two.
++      if (!frozen && now >= g.next) {
++        g.ch = Math.random() * LETTERS.length | 0
++        g.next = now + (moving || (d > -16 && d < run.tail * 0.5) ? 30 + Math.random() * 40 : 600 + Math.random() * 1800)
++      }
++      g.alpha = g.fade * (0.45 + 0.55 * l); g.lift = l
++      // The sway: a wave about a thousand pixels long running along the branch.
++      const off = frozen ? 0 : 6 * Math.sin(sway - g.s * 0.006 + run.phase)
++      const hx = g.x + g.nx * off - pivot.x, hy = g.y + g.ny * off - pivot.y
++      g.dx = pivot.x + hx * cos - hy * sin
++      g.dy = pivot.y + (hx * sin + hy * cos) * squash + shift
++      const tc = g.c * cos - g.sn * sin, ts = (g.c * sin + g.sn * cos) * squash, tl = Math.hypot(tc, ts)
++      g.rc = tc / tl; g.rs = ts / tl
++    }
++    for (const { canvas, ctx, rect } of live) {
++      ctx.setTransform(1, 0, 0, 1, 0, 0)
++      ctx.globalAlpha = 1
++      ctx.clearRect(0, 0, canvas.width, canvas.height)
++      const { left, top, right, bottom } = rect as DOMRect
++      for (const g of glyphs) {
++        if (g.dx < left - 8 || g.dx > right + 8 || g.dy < top - 8 || g.dy > bottom + 8) continue
++        ctx.setTransform(g.rc * dpr, g.rs * dpr, -g.rs * dpr, g.rc * dpr, (g.dx - left) * dpr, (g.dy - top) * dpr)
++        // The light tints the letters it reaches, fading back to the resting ink behind it.
++        ctx.globalAlpha = g.alpha * (1 - g.lift)
++        ctx.drawImage(sheet, g.ch * cw, 0, cw, ch, -dw / 2, -dh / 2, dw, dh)
++        if (g.lift > 0.02) {
++          ctx.globalAlpha = g.alpha * g.lift
++          ctx.drawImage(sheet, g.ch * cw, ch, cw, ch, -dw / 2, -dh / 2, dw, dh)
++        }
++      }
++    }
++  }
++
++  function tick(now: number): void {
++    loop = 0
++    if (still() || document.hidden || layers.size === 0) return
++    if (now - last >= FRAME_MS) { last = now; draw(now) }
++    loop = requestAnimationFrame(tick)
++  }
++
++  function sync(): void {
++    syncFrame = 0
++    const watch = watching
++    if (watch === undefined) return
++    const now = performance.now(), key = `${innerWidth}x${innerHeight}`
++    const resized = windowKey !== key
++    if (resized) { windowKey = key; layout() }
++    const home = layers.size === 0 || [...layers.values()].some(l => l.home === true)
++    const found = home ? null : document.querySelector(COMPOSER)
++    if (found !== composer) {
++      if (composer !== null) watch.sizes.unobserve(composer)
++      composer = found
++      if (composer !== null) watch.sizes.observe(composer)
++    }
++    const target = composer === null ? { shift: 0, tilt: 0, squash: 1 } : low()
++    // A new window size puts the field in place; leaving or reaching the home sends it gliding from where it is.
++    // The composer growing a line or two does not.
++    if (resized) { from = to = target; moved = 0 }
++    else if (Math.abs(to.shift - target.shift) > 24 || Math.abs(to.tilt - target.tilt) > 0.03
++      || Math.abs(to.squash - target.squash) > 0.05) {
++      const at = placement(now)
++      from = { shift: at.shift, tilt: at.tilt, squash: at.squash }; to = target; moved = now
++    }
++    const dpr = Math.min(2, devicePixelRatio || 1)
++    for (const layer of layers.values()) {
++      const rect = layer.canvas.getBoundingClientRect()
++      if (rect.width === 0 || rect.height === 0) {
++        // A hidden surface measures nothing and gives back the memory its picture held.
++        layer.rect = undefined
++        if (layer.canvas.width !== 0) layer.canvas.width = layer.canvas.height = 0
++        continue
++      }
++      const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr)
++      if (layer.canvas.width !== w || layer.canvas.height !== h) { layer.canvas.width = w; layer.canvas.height = h }
++      layer.rect = rect
++    }
++    // Drawn now, so a canvas that was just resized (and so cleared) never shows empty.
++    draw(now)
++    if (!still() && !document.hidden && layers.size > 0 && loop === 0) loop = requestAnimationFrame(tick)
++  }
++
++  const onFonts = (): void => { atlas = undefined; schedule() }
++
++  /** Listen for what moves or recolours the field while any canvas shows it. */
++  function start(): Watch {
++    const watch: Watch = {
++      motion: matchMedia('(prefers-reduced-motion: reduce)'),
++      sizes: new ResizeObserver(schedule),
++      theme: new MutationObserver(() => { atlas = undefined; schedule() }),
++    }
++    // The theme flag lives on <body>; the letters are redrawn in its ink.
++    watch.theme.observe(document.body, { attributes: true })
++    addEventListener('resize', schedule)
++    document.addEventListener('visibilitychange', schedule)
++    watch.motion.addEventListener('change', schedule)
++    document.fonts.addEventListener('loadingdone', onFonts)
++    return watch
++  }
++
++  function stop(): void {
++    if (watching === undefined) return
++    cancelAnimationFrame(loop); cancelAnimationFrame(syncFrame)
++    loop = syncFrame = 0
++    watching.sizes.disconnect(); watching.theme.disconnect()
++    removeEventListener('resize', schedule)
++    document.removeEventListener('visibilitychange', schedule)
++    watching.motion.removeEventListener('change', schedule)
++    document.fonts.removeEventListener('loadingdone', onFonts)
++    watching = undefined
++    composer = null
++    windowKey = ''
++  }
++
++  return {
++    attach(canvas) {
++      const ctx = canvas.getContext('2d')
++      if (ctx === null || disposed) return () => {}
++      watching ??= start()
++      const watch = watching
++      layers.set(canvas, { canvas, ctx, rect: undefined, home: undefined })
++      watch.sizes.observe(canvas)
++      schedule()
++      return () => {
++        if (!layers.delete(canvas)) return
++        watch.sizes.unobserve(canvas)
++        if (layers.size === 0) stop()
++        else schedule()
++      }
++    },
++    setHome(canvas, home) {
++      const layer = layers.get(canvas)
++      if (layer === undefined || layer.home === home) return
++      layer.home = home
++      schedule()
++    },
++    dispose() {
++      disposed = true
++      layers.clear()
++      stop()
++    },
++  }
++}
+diff --git a/packages/client/ui-brand-official/src/client/index.ts b/packages/client/ui-brand-official/src/client/index.ts
+index e5dc78b099..d802511550 100644
+--- a/packages/client/ui-brand-official/src/client/index.ts
++++ b/packages/client/ui-brand-official/src/client/index.ts
+@@ -1,10 +1,15 @@
+-/** Official DeepSeek Harness occupants: the profile-gated sidebar brand slots and the home whale frame layer. */
++/**
++ * Official DeepSeek Harness occupants: the profile-gated sidebar brand slots, the home whale frame layer, and the
++ * branch field shared by the Conversation frame, the composer seat and the sidebar backdrop.
++ */
+ import type { Context as ClientContext } from '@deepseek-ai/cordis'
+ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+ import { PixelWhale } from './home-whale/PixelWhale.tsx'
+ import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
++import { createBranchField } from './branches/field.ts'
++import { createBackdropBranches, createConversationBranches } from './branches/BranchLayers.tsx'
+ 
+ /** Required service: the UI slot registry. */
+ export const inject = ['slots']
+@@ -18,6 +23,20 @@ export function apply(ctx: ClientContext): void {
+     name: 'conversation.hero.frame',
+     id: 'pixel-whale',
+   }, PixelWhale))
++  const field = createBranchField()
++  ctx.effect(() => () => { field.dispose() }, 'ui-brand-official: branch field')
++  ctx.slots.inject('conversation.hero.frame', () => ctx.slots.register({
++    name: 'conversation.hero.frame',
++    id: 'branch-field',
++  }, createConversationBranches(field)))
++  ctx.slots.inject('conversation.composer.backdrop', () => ctx.slots.register({
++    name: 'conversation.composer.backdrop',
++    id: 'branch-field',
++  }, createBackdropBranches(field, 'composer')))
++  ctx.slots.inject('sidebar.backdrop', () => ctx.slots.register({
++    name: 'sidebar.backdrop',
++    id: 'branch-field',
++  }, createBackdropBranches(field, 'sidebar')))
+   if (process.env.DSH_CLIENT_BUILD_PROFILE !== 'official') return
+   ctx.slots.inject('sidebar.brand.mark', () =>
+     ctx.slots.inject('sidebar.brand.name', function* () {
+diff --git a/packages/client/ui-brand-official/tests/branch-field.client.spec.ts b/packages/client/ui-brand-official/tests/branch-field.client.spec.ts
+new file mode 100644
+index 0000000000..09fe8bf3f3
+--- /dev/null
++++ b/packages/client/ui-brand-official/tests/branch-field.client.spec.ts
+@@ -0,0 +1,136 @@
++// @vitest-environment jsdom
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
++import { createBranchField } from '../src/client/branches/field.ts'
++
++/** A 2D context that records where each letter lands, in window coordinates (dpr is 1 in jsdom). */
++function fakeContext(rect: { left: number; top: number }) {
++  const placed: { x: number; y: number }[] = []
++  let at = { x: 0, y: 0 }
++  return {
++    placed,
++    ctx: {
++      globalAlpha: 1, font: '', textAlign: '', textBaseline: '', fillStyle: '',
++      setTransform: (_a: number, _b: number, _c: number, _d: number, e: number, f: number) => {
++        at = { x: e + rect.left, y: f + rect.top }
++      },
++      clearRect: () => { placed.length = 0 },
++      fillText: () => {},
++      drawImage: (_sheet: unknown, _sx: number, sy: number) => { if (sy === 0) placed.push(at) },
++    },
++  }
++}
++
++let frames: FrameRequestCallback[] = []
++const flush = (now = 1000): void => {
++  const due = frames
++  frames = []
++  for (const run of due) run(now)
++}
++let reduced = false
++const observers: { observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = []
++
++beforeEach(() => {
++  frames = []
++  reduced = false
++  observers.length = 0
++  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run))
++  vi.stubGlobal('cancelAnimationFrame', () => {})
++  vi.stubGlobal('matchMedia', () => ({ get matches() { return reduced }, addEventListener: () => {}, removeEventListener: () => {} }))
++  vi.stubGlobal('ResizeObserver', class {
++    observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn()
++    constructor() { observers.push(this) }
++  })
++  Object.defineProperty(document, 'fonts', { configurable: true, value: { addEventListener: () => {}, removeEventListener: () => {} } })
++})
++
++afterEach(() => {
++  vi.unstubAllGlobals()
++  vi.restoreAllMocks()
++  document.body.innerHTML = ''
++})
++
++/** A canvas covering `rect`, whose drawing is recorded. */
++function canvasAt(rect: { left: number; top: number; width: number; height: number }) {
++  const canvas = document.createElement('canvas')
++  const { ctx, placed } = fakeContext(rect)
++  vi.spyOn(canvas, 'getContext').mockReturnValue(ctx as never)
++  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
++    ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}),
++  })
++  document.body.append(canvas)
++  return { canvas, placed }
++}
++
++const meanY = (points: { y: number }[]): number => points.reduce((sum, p) => sum + p.y, 0) / points.length
++
++describe('branch field', () => {
++  it('paints each surface only with the letters that lie beneath it', () => {
++    const field = createBranchField()
++    const sidebar = canvasAt({ left: 0, top: 0, width: 280, height: 768 })
++    const main = canvasAt({ left: 280, top: 0, width: 744, height: 768 })
++    field.attach(sidebar.canvas)
++    field.attach(main.canvas)
++    flush()
++    expect(sidebar.placed.length).toBeGreaterThan(0)
++    expect(main.placed.length).toBeGreaterThan(sidebar.placed.length)
++    expect(sidebar.placed.every(p => p.x <= 288)).toBe(true)
++    expect(main.placed.every(p => p.x >= 272)).toBe(true)
++    field.dispose()
++  })
++
++  it('draws one still frame under reduced motion and keeps no animation loop', () => {
++    reduced = true
++    const field = createBranchField()
++    const surface = canvasAt({ left: 0, top: 0, width: 1024, height: 768 })
++    field.attach(surface.canvas)
++    flush()
++    expect(surface.placed.length).toBeGreaterThan(0)
++    expect(frames).toHaveLength(0)
++    field.dispose()
++  })
++
++  it('gathers into a band through the composer once a Session is open, and rises again on the home', () => {
++    reduced = true
++    const card = document.createElement('div')
++    card.setAttribute('data-composer-card', '')
++    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
++      left: 300, right: 1000, top: 640, bottom: 740, width: 700, height: 100, x: 300, y: 640, toJSON: () => ({}),
++    })
++    document.body.append(card)
++    const field = createBranchField()
++    const surface = canvasAt({ left: 0, top: 0, width: 1024, height: 768 })
++    field.attach(surface.canvas)
++    field.setHome(surface.canvas, true)
++    flush()
++    const high = meanY(surface.placed)
++
++    field.setHome(surface.canvas, false)
++    flush()
++    const band = surface.placed.filter(p => p.x > 300 && p.x < 1000)
++    expect(Math.abs(meanY(band) - 690)).toBeLessThan(50)
++    expect(meanY(surface.placed)).toBeGreaterThan(high)
++
++    field.setHome(surface.canvas, true)
++    flush()
++    expect(meanY(surface.placed)).toBeCloseTo(high, 0)
++    field.dispose()
++  })
++
++  it('releases its observers when the last surface leaves and ignores surfaces without a 2D context', () => {
++    const field = createBranchField()
++    const blank = document.createElement('canvas')
++    vi.spyOn(blank, 'getContext').mockReturnValue(null)
++    field.attach(blank)()
++    expect(observers).toHaveLength(0)
++
++    const surface = canvasAt({ left: 0, top: 0, width: 1024, height: 768 })
++    const detach = field.attach(surface.canvas)
++    expect(observers).toHaveLength(1)
++    detach()
++    expect(observers[0]?.disconnect).toHaveBeenCalled()
++
++    field.dispose()
++    field.attach(surface.canvas)
++    expect(observers).toHaveLength(1)
++  })
++})
+diff --git a/packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx b/packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx
+index 306023be8f..7caddf338a 100644
+--- a/packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx
++++ b/packages/client/ui-brand-official/tests/browser-plugin.client.spec.tsx
+@@ -14,11 +14,15 @@ afterEach(() => {
+   vi.unstubAllGlobals()
+ })
+ 
+-const HOLES = [
+-  'sidebar.brand.mark',
+-  'sidebar.brand.name',
+-  'conversation.hero.frame',
+-] as const
++/** Each declared hole, its kind, and how many occupants an official build places in it. */
++const HOLE_SPECS = {
++  'sidebar.brand.mark': { kind: 'single', occupants: 1 },
++  'sidebar.brand.name': { kind: 'single', occupants: 1 },
++  'conversation.hero.frame': { kind: 'hoc', occupants: 2 },
++  'conversation.composer.backdrop': { kind: 'list', occupants: 1 },
++  'sidebar.backdrop': { kind: 'list', occupants: 1 },
++} as const
++const HOLES = Object.keys(HOLE_SPECS) as (keyof typeof HOLE_SPECS)[]
+ 
+ const HERO_HOLE = 'conversation.hero.brand.mark'
+ 
+@@ -28,10 +32,10 @@ async function bench(declare = true) {
+   const slots = ctx.get('slots') as SlotRegistry
+   const declareHoles = () => slots.register({
+     name: 'root',
+-    children: Object.fromEntries([...HOLES, HERO_HOLE].map(name => [name, {
+-      kind: name === 'conversation.hero.frame' ? 'hoc' : 'single',
+-      scope: 'root',
+-    }])),
++    children: {
++      ...Object.fromEntries(HOLES.map(name => [name, { kind: HOLE_SPECS[name].kind, scope: 'root' }])),
++      [HERO_HOLE]: { kind: 'single', scope: 'root' },
++    },
+   } as never, () => null)
+   const disposeHoles = declare ? declareHoles() : undefined
+   return { ctx, slots, declareHoles, disposeHoles }
+@@ -52,7 +56,10 @@ describe('official browser-brand plugin', () => {
+     await subject.ctx.plugin({ inject: [...inject], apply }).await()
+     expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(0)
+     expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(0)
+-    expect(subject.slots.entries('conversation.hero.frame')).toHaveLength(1)
++    expect(subject.slots.entries('conversation.hero.frame').map(entry => entry.options.id))
++      .toEqual(['pixel-whale', 'branch-field'])
++    expect(subject.slots.entries('sidebar.backdrop')).toHaveLength(1)
++    expect(subject.slots.entries('conversation.composer.backdrop')).toHaveLength(1)
+   })
+ 
+   it('fills declarations before or after apply and removes every occupant on teardown', async () => {
+@@ -60,13 +67,13 @@ describe('official browser-brand plugin', () => {
+     const before = await bench()
+     const fiber = before.ctx.plugin({ inject: [...inject], apply })
+     await fiber.await()
+-    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(1)
++    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(HOLE_SPECS[hole].occupants)
+ 
+     before.disposeHoles?.()
+     for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(0)
+     before.declareHoles()
+     await Promise.resolve()
+-    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(1)
++    for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(HOLE_SPECS[hole].occupants)
+ 
+     await fiber.dispose()
+     for (const hole of HOLES) expect(before.slots.entries(hole)).toHaveLength(0)
+@@ -76,7 +83,7 @@ describe('official browser-brand plugin', () => {
+     for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(0)
+     after.declareHoles()
+     await Promise.resolve()
+-    for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(1)
++    for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(HOLE_SPECS[hole].occupants)
+   })
+ 
+   it('leaves the conversation hero on its declaring fallback even in official builds', async () => {
+diff --git a/packages/client/ui-conversation/README.i18n.yaml b/packages/client/ui-conversation/README.i18n.yaml
+index c88fda7554..67e856f2c9 100644
+--- a/packages/client/ui-conversation/README.i18n.yaml
++++ b/packages/client/ui-conversation/README.i18n.yaml
+@@ -21,8 +21,8 @@
+   en: cc4dafd1aae02468
+   zh: be6b67724b7ac4a3
+ /deepseek-ai-dsh-client-ui-conversation/shell-and-standard-props:
+-  en: bd2a85b9012fa3c3
+-  zh: e88d7e682e316a0e
++  en: 90874fd83da02b86
++  zh: f3922c6404aa3ae5
+ /deepseek-ai-dsh-client-ui-conversation/temporary-composer-entries:
+   en: 59cd63057dfb6eeb
+   zh: b2e2c86e810b7bb8
+diff --git a/packages/client/ui-conversation/README.md b/packages/client/ui-conversation/README.md
+index 041aa0d5d4..5e6453223a 100644
+--- a/packages/client/ui-conversation/README.md
++++ b/packages/client/ui-conversation/README.md
+@@ -70,6 +70,8 @@ The existing semantic `DraftSnapshot` retains quote text and clipboard-coordinat
+ 
+ The root-scoped `conversation.hero.frame` hoc Slot wraps the scroll body in every phase, so its layers never remount the composer when the home ends. Its owner props carry `hero`, true only for the blank home of a standalone Conversation. Layers keep the scroll body a direct flex item of the body, for example with `display: contents`. On the home, the Conversation root, which paints the background, isolates stacking: a layer decoration at negative `z-index` paints above that background and below all Conversation content, including composer takeovers. Other phases leave the root out of the stacking order, so unportaled Conversation popovers can still rise above AppFrame chrome that floats over the column. Layers own their own input handling. With no occupant, the body is unchanged.
+ 
++The root-scoped `conversation.composer.backdrop` list renders inside the docked composer seat during the active phase only. There the seat is a sticky stacking context, so an occupant positioned absolutely at negative `z-index` paints above the seat's transcript fade and below the composer and its takeovers. Occupants take no pointer events and stay hidden from assistive technology. With no occupant, the seat is unchanged.
++
+ Below 768px, Web view tabs align with the header's 20px left inset. Desktop and wider Web windows retain the additional 8px tab inset.
+ 
+ The shared image slot props keep display choices separate from durable references: `thumbnail` requests a contained attachment-list thumbnail, while `compact` requests a cropped gallery tile. An optional per-image `label` supplies the accessible display name; loading and cache identity still use the original attachment reference. `MessageImagesContentInput` adds optional complete `MessageImageLabels` for the root-scoped `conversation.images.content` Factory. Message, tool, and Factory inputs carry the view's authorized `loadImage` callback explicitly; loading and URL caching remain with the resource owner. [ui-attachment](../ui-attachment/README.md) provides this Factory and owns rendering and the lightbox.
+diff --git a/packages/client/ui-conversation/README.zh.md b/packages/client/ui-conversation/README.zh.md
+index 0ac0d779d1..38b9c43ebb 100644
+--- a/packages/client/ui-conversation/README.zh.md
++++ b/packages/client/ui-conversation/README.zh.md
+@@ -70,6 +70,8 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
+ 
+ root 作用域的 hoc Slot `conversation.hero.frame` 在所有阶段都包裹滚动区，因此首页结束时各层不会让输入框重新挂载。它的所有者 props 提供 `hero`，仅在独立 Conversation 的空白首页时为 true。各层需让滚动区仍是 body 的直接 flex 子项，例如使用 `display: contents`。首页阶段，绘制背景的 Conversation 根元素隔离层叠上下文：层中负 `z-index` 的装饰画在该背景之上、所有 Conversation 内容之下，包括输入区的接管面板。其他阶段根元素不参与层叠隔离，未经 portal 的 Conversation 浮层仍能盖住悬浮在中栏上方的 AppFrame 元素。各层自行处理输入。没有占用者时，body 保持原样。
+ 
++root 作用域的 list `conversation.composer.backdrop` 仅在 active 阶段渲染于停靠的输入框座位内。此时座位是 sticky 层叠上下文，因此以负 `z-index` 绝对定位的占用方绘制在座位的对话淡出渐变之上、输入框及其接管面板之下。占用方不接收指针事件，并对辅助技术隐藏。没有占用者时，座位保持不变。
++
+ 宽度小于 768px 时，Web 的 View 标签与页头的 20px 左内边距对齐。桌面客户端和较宽的 Web 窗口保留标签额外的 8px 左内边距。
+ 
+ 共享图片插槽属性将展示选择与持久化引用分开：`thumbnail` 请求完整缩放的附件列表缩略图，`compact` 请求裁剪的图片方块。每张图片可通过可选的 `label` 提供无障碍展示名称；加载和缓存标识仍使用原始附件引用。`MessageImagesContentInput` 为 root 作用域的 `conversation.images.content` Factory 增加可选的完整 `MessageImageLabels`。消息、工具及 Factory 输入显式携带视图提供的授权 `loadImage` 回调；读取和 URL 缓存仍由资源所有者负责。[ui-attachment](../ui-attachment/README.zh.md) 提供该 Factory，负责渲染与灯箱。
+diff --git a/packages/client/ui-conversation/src/client/apply.ts b/packages/client/ui-conversation/src/client/apply.ts
+index aae71928be..29566ec368 100644
+--- a/packages/client/ui-conversation/src/client/apply.ts
++++ b/packages/client/ui-conversation/src/client/apply.ts
+@@ -350,6 +350,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
+       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
+       'conversation.input.dock': { kind: 'list', scope: 'session' },
+       'conversation.hero.frame': { kind: 'hoc', scope: 'root' },
++      'conversation.composer.backdrop': { kind: 'list', scope: 'root' },
+       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
+       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
+       'conversation.hero.agentPreset': { kind: 'single', scope: 'session-maybe' },
+diff --git a/packages/client/ui-conversation/src/client/contract/slots.ts b/packages/client/ui-conversation/src/client/contract/slots.ts
+index e7ae7285ab..c3f7d909de 100644
+--- a/packages/client/ui-conversation/src/client/contract/slots.ts
++++ b/packages/client/ui-conversation/src/client/contract/slots.ts
+@@ -292,6 +292,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
+     'conversation.hero.workspace': { kind: 'single'; scope: 'root'; owner: EmptyWorkspaceOwnerProps }
+     /** Layers wrapping the Conversation scroll body; `hero` reports a blank, standalone home. */
+     'conversation.hero.frame': { kind: 'hoc'; scope: 'root'; owner: HeroFrameOwnerProps }
++    /**
++     * Decorative layers inside the docked composer seat, above its transcript fade and below the composer.
++     * Rendered only in the active phase, where the seat is a stacking context; occupants position themselves
++     * absolutely at `z-index: -1`, take no pointer events, and stay hidden from assistive technology.
++     */
++    'conversation.composer.backdrop': { kind: 'list'; scope: 'root'; owner: Record<never, never> }
+     /** Brand mark shown before the blank-session headline. */
+     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
+     /** Agent-preset control staged for a New Session. */
+@@ -373,6 +379,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
+         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
+         'conversation.input.dock': { kind: 'list'; scope: 'session' }
+         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
++        'conversation.composer.backdrop': { kind: 'list'; scope: 'root' }
+         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
+         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
+         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
+diff --git a/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx b/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx
+index 4c6b8e6578..ee56e2045e 100644
+--- a/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx
++++ b/packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx
+@@ -182,6 +182,7 @@ export function ConversationContent(props: ConversationContentProps) {
+   // end off-screen when the user is not pinned to the floor.
+   const composerSeat = (
+     <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer">
++      {phase === 'active' && renderSlot('conversation.composer.backdrop', {})}
+       {composer}
+     </div>
+   )
+diff --git a/packages/client/ui-sidebar/README.i18n.yaml b/packages/client/ui-sidebar/README.i18n.yaml
+index 6ce4278621..247f666c6e 100644
+--- a/packages/client/ui-sidebar/README.i18n.yaml
++++ b/packages/client/ui-sidebar/README.i18n.yaml
+@@ -24,8 +24,8 @@
+   en: 8a23eab217042cc6
+   zh: 2d760de4c83f996c
+ /deepseek-ai-dsh-client-ui-sidebar/use-this-package/collapse-behavior:
+-  en: 10381cbac96069a3
+-  zh: c5849741a0be2f00
++  en: 303c6f11a4da95dd
++  zh: 11b18d00b384ce4f
+ /deepseek-ai-dsh-client-ui-sidebar/use-this-package/macos-desktop:
+   en: 28e3639ed58492e0
+   zh: 4896acd767287c8a
+diff --git a/packages/client/ui-sidebar/README.md b/packages/client/ui-sidebar/README.md
+index ea682c7e41..b8ace9a7bc 100644
+--- a/packages/client/ui-sidebar/README.md
++++ b/packages/client/ui-sidebar/README.md
+@@ -49,6 +49,8 @@ The sidebar and conversation-header toggles show the effective shortcut from the
+ 
+ The top expand button hosts the optional, non-interactive `sidebar.toggle.badge` slot while collapsed. Its occupant supplies status and tooltip content without adding another action or changing the button's navigation behavior.
+ 
++The root-scoped `sidebar.backdrop` list paints decorative layers inside the sidebar column. The sidebar root isolates stacking, so an occupant positioned absolutely at negative `z-index` paints above the sidebar fill and below every control. Occupants take no pointer events and stay hidden from assistive technology. Under the Windows Electron caption the root does not isolate, because its fixed caption controls must stay above the whole frame, so backdrop layers fall below the fill there. With no occupant, the column is unchanged.
++
+ Expanded content follows the frame's column width, including its transitions. During a live collapse, the content fades out at its frozen expanded width, the upper controls share one fade and leftward translation into the 56px rail, and the layout's column slide ends the motion. A page that starts collapsed renders the rail statically, and reduced-motion mode disables both transitions. The bottom-pinned `sidebar.settings` control shares the fade timing but has no horizontal translation.
+ 
+ On Windows Electron, `html[data-windows-titlebar]` fixes the sidebar toggle in the caption's top-left corner in both states, aligned with New Session's left edge only when expanded. The expanded brand sits below the caption and above New Session, with 8px of extra space above that button. Collapsing hides the brand and sidebar content and places New Session between the sidebar toggle and the Desktop-owned menus. The sidebar sets the root `--dsh-windows-menu-start` to 84px when collapsed; the Desktop preload uses it to position its menu after New Session and defaults to 48px when expanded. Caption icon buttons use centered 16px glyphs in 28px controls with the compact control radius and exclude themselves from the window drag region. The sidebar toggle and New Session bubbles open below the caption, where the Desktop-owned menu text cannot cover them; an occupying `sidebar.toggle.badge` chooses its own bubble side.
+diff --git a/packages/client/ui-sidebar/README.zh.md b/packages/client/ui-sidebar/README.zh.md
+index 58ccbebef2..e2d9ac8782 100644
+--- a/packages/client/ui-sidebar/README.zh.md
++++ b/packages/client/ui-sidebar/README.zh.md
+@@ -49,6 +49,8 @@ root 作用域的 `sidebar.panellist.actions` list 有注册项时，导航区
+ 
+ 侧栏收起时，顶部展开按钮承载可选、不可交互的 `sidebar.toggle.badge` slot。占用方提供状态和提示内容，不增加操作，也不改变按钮的导航行为。
+ 
++root 作用域的 list `sidebar.backdrop` 在侧栏列内绘制装饰层。侧栏根节点隔离层叠上下文，因此以负 `z-index` 绝对定位的占用方绘制在侧栏底色之上、所有控件之下。占用方不接收指针事件，并对辅助技术隐藏。在 Windows Electron 顶栏下根节点不隔离，因为其固定的顶栏控件必须位于整个框架之上，所以背景层在那里落到底色之下。没有占用方时，侧栏列保持不变。
++
+ 展开内容跟随框架的列宽及其过渡。实时收起时，内容固定在展开宽度淡出，上方控件共用同一段透明度渐变，并向左平移进入 56px 轨道，由布局的栏滑动结束整段动画。页面初始即为收起状态时会静态渲染轨道；减少动态效果模式会禁用两段过渡。固定在底部的 `sidebar.settings` 控件共用相同的透明度渐变时序，但不发生横向位移。
+ 
+ 在 Windows Electron 中，`html[data-windows-titlebar]` 将两种状态下的侧栏开关固定在顶栏左上角，仅在展开态与新建会话按钮左边缘对齐。展开态品牌位于顶栏下方、新建会话按钮上方，按钮上方额外留出 8px。收起后，品牌和侧栏内容隐藏，新建会话按钮排在侧栏开关与 Desktop 菜单之间。侧栏在收起态将根元素的 `--dsh-windows-menu-start` 设为 84px；Desktop preload 使用它将菜单放在新建会话之后，展开态默认为 48px。顶栏图标按钮采用紧凑控件圆角的 28px 控件，图标为居中 16px，并从窗口拖拽区域中排除。侧栏开关与新建会话的悬停提示在顶栏下方展开，Desktop 菜单文字不会盖住它们；占用 `sidebar.toggle.badge` 的控件自行决定气泡展开方向。
+diff --git a/packages/client/ui-sidebar/src/client/SidebarRoot.module.css b/packages/client/ui-sidebar/src/client/SidebarRoot.module.css
+index 525e0e5c2d..d75acc3cf8 100644
+--- a/packages/client/ui-sidebar/src/client/SidebarRoot.module.css
++++ b/packages/client/ui-sidebar/src/client/SidebarRoot.module.css
+@@ -16,6 +16,9 @@
+   height: 100%;
+   padding: 6px var(--dsh-sidebar-inline-padding);
+   box-sizing: border-box;
++  /* Stacking root for `sidebar.backdrop` layers at z-index -1. */
++  position: relative;
++  isolation: isolate;
+   background: var(--dsw-specific-sidebar-fill);
+   color: var(--dsw-alias-label-primary);
+   font-size: 14px;
+@@ -49,6 +52,12 @@
+   padding: 0;
+ }
+ 
++/* The caption controls below sit at z-index 30 over the whole frame; an isolated
++   root would cap them, so `sidebar.backdrop` layers stay hidden under this titlebar. */
++:global([data-windows-titlebar]) .root {
++  isolation: auto;
++}
++
+ :global([data-windows-titlebar]) .toggle {
+   position: fixed;
+   top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
+diff --git a/packages/client/ui-sidebar/src/client/SidebarRoot.tsx b/packages/client/ui-sidebar/src/client/SidebarRoot.tsx
+index 114e258ee6..87f5c73a93 100644
+--- a/packages/client/ui-sidebar/src/client/SidebarRoot.tsx
++++ b/packages/client/ui-sidebar/src/client/SidebarRoot.tsx
+@@ -324,6 +324,7 @@ export function SidebarRoot({
+       }}
+       onPointerLeave={() => { armLinger() }}
+     >
++      {renderSlot('sidebar.backdrop', {})}
+       {/* macOS hiddenInset titlebar: the strip shares the row with the
+           traffic lights and keeps the toggle at the sidebar's top-right. */}
+       {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
+diff --git a/packages/client/ui-sidebar/src/client/contract/slots.ts b/packages/client/ui-sidebar/src/client/contract/slots.ts
+index 1c36de4120..6333facaec 100644
+--- a/packages/client/ui-sidebar/src/client/contract/slots.ts
++++ b/packages/client/ui-sidebar/src/client/contract/slots.ts
+@@ -29,6 +29,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
+   interface SlotMap {
+     /** Non-interactive notification inside the collapsed sidebar expand button. */
+     'sidebar.toggle.badge': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
++    /**
++     * Decorative layers painted above the sidebar fill and below its content.
++     * Occupants position themselves absolutely against the sidebar column at
++     * `z-index: -1`, take no pointer events, and stay hidden from assistive technology.
++     */
++    'sidebar.backdrop': { kind: 'list'; scope: 'root'; owner: Record<never, never> }
+     /**
+      * Brand mark rendered in the expanded brand row and collapsed rail.
+      * Declared by this package's `sidebar` entry; deployments may replace
+@@ -234,6 +240,7 @@ export type SidebarRootComponentProps =
+     | 'sidebar.brand.mark'
+     | 'sidebar.brand.name'
+     | 'sidebar.toggle.badge'
++    | 'sidebar.backdrop'
+     | 'sidebar.panellist.actions'
+     | 'sidebar.workspaces'
+     | 'sidebar.settings'
+diff --git a/packages/client/ui-sidebar/src/client/index.ts b/packages/client/ui-sidebar/src/client/index.ts
+index 3bf2993dd2..d17b46afb5 100644
+--- a/packages/client/ui-sidebar/src/client/index.ts
++++ b/packages/client/ui-sidebar/src/client/index.ts
+@@ -97,6 +97,7 @@ export function apply(ctx: ClientContext): void {
+         'sidebar.brand.mark': { kind: 'single', scope: 'root' },
+         'sidebar.brand.name': { kind: 'single', scope: 'root' },
+         'sidebar.toggle.badge': { kind: 'single', scope: 'root' },
++        'sidebar.backdrop': { kind: 'list', scope: 'root' },
+         'sidebar.panellist.actions': { kind: 'list', scope: 'root' },
+         'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SIDEBAR_SECTION_INJECT },
+         'sidebar.settings': { kind: 'single', scope: 'root' },
+diff --git a/packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap b/packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap
+index 186d9ef6d9..a75cb5caee 100644
+--- a/packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap
++++ b/packages/client/ui-sidebar/tests/__snapshots__/sidebar-snapshot.client.spec.tsx.snap
+@@ -9,6 +9,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded
+     class="root collapsed railIn quietBars"
+     style=""
+   >
++    <div
++      data-slot="sidebar.backdrop"
++      style="display: contents;"
++    />
+     <div
+       class="logoRow"
+       data-window-drag="true"
+@@ -107,6 +111,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded
+     class="root quietBars"
+     style="width: 300px;"
+   >
++    <div
++      data-slot="sidebar.backdrop"
++      style="display: contents;"
++    />
+     <div
+       class="logoRow"
+       data-window-drag="true"
+@@ -264,6 +272,10 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
+     class="root collapsed railIn quietBars"
+     style=""
+   >
++    <div
++      data-slot="sidebar.backdrop"
++      style="display: contents;"
++    />
+     <div
+       class="logoRow"
+       data-window-drag="true"
+@@ -380,6 +392,10 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
+     class="root quietBars"
+     style="width: 300px;"
+   >
++    <div
++      data-slot="sidebar.backdrop"
++      style="display: contents;"
++    />
+     <div
+       class="logoRow"
+       data-window-drag="true"
+@@ -537,6 +553,10 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
+     class="root quietBars"
+     style="width: 300px;"
+   >
++    <div
++      data-slot="sidebar.backdrop"
++      style="display: contents;"
++    />
+     <div
+       class="logoRow"
+       data-window-drag="true"
+diff --git a/packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx b/packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx
+index 040b994806..424b2314ca 100644
+--- a/packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx
++++ b/packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx
+@@ -88,6 +88,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts
+         if (key === 'sidebar.brand.mark') return brandMark
+         if (key === 'sidebar.brand.name') return brandName
+         if (key === 'sidebar.toggle.badge') return null
++        if (key === 'sidebar.backdrop') return <canvas data-testid="backdrop" />
+         if (key === 'sidebar.panellist') return <span aria-hidden="true">P</span>
+         if (key === 'sidebar.settings') {
+           settingsOwner = owner

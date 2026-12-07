@@ -1,0 +1,19 @@
+{
+  "name": "@daemon/panel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Panel v0: one owner-only page on 127.0.0.1 answering does anything need me, is the system healthy, what happened to this item.",
+  "exports": { ".": "./src/server.ts" },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/adapter-fake": "workspace:*",
+    "@daemon/kernel": "workspace:*"
+  }
+}

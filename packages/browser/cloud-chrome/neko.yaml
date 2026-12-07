@@ -1,0 +1,27 @@
+# daemon's cloud Chrome: neko's settings that are not secrets (those come from the env file).
+# Mounted over /etc/neko/neko.yaml by install.sh.
+desktop:
+  # The start size; the app's panel sets the screen to its own device pixels and the frame rate picked
+  # in its bar, 30/45/60 (POST /api/room/screen), and neko rebuilds the pipeline below for each.
+  screen: "1920x1080@45"
+capture:
+  video:
+    codec: h264
+    ids: [native]
+    pipelines:
+      # Frames at the screen's own rate: measured on the 2-core VPS, an uncapped rate only starved the
+      # encoder (Chrome drawing unseen frames) and fewer frames reached the viewer. Panel-sized at 45 fps:
+      # about 40% CPU on a still page, 60% scrolling, 90% under full-window animation.
+      # x264 ultrafast: about 40% less CPU than VP8 for the same 60 fps, text stays sharp.
+      native:
+        fps: fps
+        gst_prefix: "! video/x-raw,format=I420"
+        gst_encoder: x264enc
+        gst_params:
+          threads: 2
+          bitrate: 8000
+          key-int-max: fps * 2
+          byte-stream: true
+          tune: zerolatency
+          speed-preset: ultrafast
+        gst_suffix: "! video/x-h264,stream-format=byte-stream,profile=constrained-baseline"

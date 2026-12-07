@@ -1,0 +1,11 @@
+{
+  "name": "@daemon/site-probes",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fixed read-only templates that measure a site's files (layout, endpoints, free disk, file age, a leg's session log), run by the hands daemon on the machine that has the files.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  }
+}

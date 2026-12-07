@@ -1,0 +1,89 @@
+# A tag `v*` builds the release archive once, installs it on fresh Linux and Windows machines exactly
+# as people will (get.sh / get.ps1, no git), starts daemon on each, and only then publishes the
+# release. `workflow_dispatch` runs the same checks without publishing.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+      - name: Build the archive
+        run: node installer/src/main.ts dev pack --repository "$GITHUB_REPOSITORY" --version "$GITHUB_REF_NAME" --out release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+
+  install:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      DAEMON_RELEASE_URL: http://127.0.0.1:8765
+    steps:
+      # The runner context is not allowed in a job's env, so the throwaway home is set here.
+      - name: Use a throwaway daemon home
+        shell: bash
+        run: echo "DAEMON_HOME=$RUNNER_TEMP/daemon-home" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Serve the archive as a release would
+        shell: bash
+        run: |
+          (cd release && python -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: sh release/get.sh
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-Content release\get.ps1 -Raw | Invoke-Expression
+      - name: Start, check, stop (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          d="$HOME/.local/share/daemon/daemon/daemon"
+          "$d" doctor || true
+          "$d" start
+          "$d" status
+          "$d" stop
+      - name: Start, check, stop (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $d = Join-Path $env:LOCALAPPDATA 'daemon\daemon\daemon.cmd'
+          & $d doctor
+          & $d start; if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $d status
+          & $d stop; if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  publish:
+    needs: install
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --title "daemon $GITHUB_REF_NAME" --generate-notes

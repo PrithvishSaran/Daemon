@@ -1,0 +1,20 @@
+{
+  "name": "daemon",
+  "private": true,
+  "type": "module",
+  "description": "daemon: an always-on agent OS on DeepSeek Harness",
+  "engines": {
+    "node": ">=24.9"
+  },
+  "packageManager": "pnpm@11.28.5",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "typescript": "6.0.3",
+    "vitest": "4.1.11"
+  }
+}

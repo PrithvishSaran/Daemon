@@ -1,0 +1,21 @@
+{
+  "name": "@daemon/learner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host side of the learner: origin projection over dsh session logs, Capture's reflection, replays in the hands world and the nightly Consolidate.",
+  "exports": { ".": "./src/index.ts", "./plugin": "./src/plugin.ts" },
+  "dependencies": {
+    "@daemon/broker": "workspace:*",
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "@daemon/desk": "workspace:*",
+    "@daemon/relay": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/adapter-fake": "workspace:*",
+    "@daemon/hands-daemon": "workspace:*",
+    "@daemon/kernel": "workspace:*",
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis"
+  }
+}

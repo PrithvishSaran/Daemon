@@ -1,0 +1,19 @@
+{
+  "name": "@daemon/adapter-discord",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Discord adapter: Gateway WebSocket with resume and catch-up, mentions, components, threads.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/fake-discord.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.1",
+    "ws": "8.21.3"
+  }
+}

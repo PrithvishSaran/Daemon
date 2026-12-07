@@ -1,0 +1,16 @@
+{
+  "name": "@daemon/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host side of the gateway: chat answerers for dsh approvals and questions, and the host's chat commands.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/kernel": "workspace:*",
+    "@daemon/adapter-fake": "workspace:*"
+  }
+}

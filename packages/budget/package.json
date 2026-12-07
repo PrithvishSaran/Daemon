@@ -1,0 +1,15 @@
+{
+  "name": "@daemon/budget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Quota unit: weekly-% from published credits and a scale learned from the owner's Codex logs.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "quota": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*"
+  }
+}

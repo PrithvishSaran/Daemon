@@ -1,0 +1,38 @@
+{
+  "name": "@daemon/kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Model-free kernel: the only writer of os.db.",
+  "exports": {
+    ".": "./src/kernel.ts",
+    "./service": "./src/service.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/site-probes": "workspace:*",
+    "yaml": "2.9.0",
+    "zod": "4.4.3",
+    "@daemon/adapter-telegram": "workspace:*",
+    "@daemon/adapter-discord": "workspace:*",
+    "@daemon/adapter-local": "workspace:*",
+    "@daemon/adapter-slack": "workspace:*",
+    "@daemon/adapter-email": "workspace:*",
+    "@daemon/adapter-github": "workspace:*",
+    "@daemon/adapter-web": "workspace:*",
+    "@daemon/budget": "workspace:*",
+    "@deepseek-ai/dsh-atomic-write": "link:../../deepseek-harness/packages/util/atomic-write",
+    "@daemon/link": "workspace:*",
+    "ws": "8.21.3"
+  },
+  "devDependencies": {
+    "@daemon/core": "workspace:*",
+    "@daemon/adapter-fake": "workspace:*",
+    "@daemon/hands-baton": "workspace:*",
+    "@types/ws": "8.18.1",
+    "@daemon/broker": "workspace:*"
+  }
+}

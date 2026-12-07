@@ -1,0 +1,30 @@
+{
+  "name": "@daemon/hands-baton",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Baton RPC tools for hands-world workers: read the baton, append progress, hand off. Every call goes to the kernel with the leg's bearer.",
+  "exports": {
+    ".": "./src/tools.ts",
+    "./plugin": "./src/plugin.ts"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.2.2-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/resources": "workspace:*",
+    "@daemon/skill-library": "workspace:*",
+    "@daemon/step-guard": "workspace:*"
+  }
+}

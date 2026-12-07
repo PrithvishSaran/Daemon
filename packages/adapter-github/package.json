@@ -1,0 +1,14 @@
+{
+  "name": "@daemon/adapter-github",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub: signed webhooks in on loopback (behind the owner's tunnel), issue and PR comments out through the REST API.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/fake-github.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  }
+}

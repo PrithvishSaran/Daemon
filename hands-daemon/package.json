@@ -1,0 +1,26 @@
+{
+  "name": "@daemon/hands-daemon",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The worker principal: the hands daemon that runs ACP children for Tickets, the one elevated install (dry run by default), and the boot audit that keeps workers off unless the boundary holds.",
+  "exports": {
+    ".": "./src/boot-audit.ts",
+    "./children": "./src/children.ts",
+    "./server": "./src/server.ts",
+    "./profile": "./src/profile.ts",
+    "./work": "./src/work.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "audit": "node src/audit-cli.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/site-probes": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/core": "workspace:*",
+    "yaml": "2.9.0"
+  }
+}

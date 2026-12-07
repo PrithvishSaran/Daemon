@@ -1,0 +1,11 @@
+{
+  "name": "@daemon/adapter-fake",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "In-memory chat adapter: every gateway flow is testable without a network.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  }
+}

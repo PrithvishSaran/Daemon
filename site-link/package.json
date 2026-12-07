@@ -1,0 +1,29 @@
+{
+  "name": "@daemon/site-link",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The site link: on an install whose role is site, it dials out to the brain, proves the site key, relays the brain's hands streams to this machine's hands daemon and children's broker, baton and proxy connections back. Also the `daemon site` commands.",
+  "exports": {
+    ".": "./src/link.ts",
+    "./commands": "./src/commands.ts",
+    "./chrome": "./src/chrome.ts",
+    "./local-chrome": "./src/local-chrome.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "@daemon/link": "workspace:*",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@daemon/adapter-fake": "workspace:*",
+    "@daemon/hands-daemon": "workspace:*",
+    "@daemon/kernel": "workspace:*",
+    "@daemon/broker": "workspace:*",
+    "@daemon/relay": "workspace:*"
+  }
+}

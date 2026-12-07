@@ -1,0 +1,10 @@
+{
+  "name": "@daemon/contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The kernel's public contract: paths, RPC framing, handshake, method schemas, Policy schema.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "yaml": "2.9.0", "zod": "4.4.3" },
+  "devDependencies": { "@deepseek-ai/dsh-tools": "link:../../../deepseek-harness/packages/core/tools" }
+}

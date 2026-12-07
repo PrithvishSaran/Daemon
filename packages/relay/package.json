@@ -1,0 +1,26 @@
+{
+  "name": "@daemon/relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The relay in the dsh host: runs quick and task Tickets as legs in the hands world, over ACP, through the hands daemon and the model broker.",
+  "exports": {
+    ".": "./src/relay.ts",
+    "./plugin": "./src/plugin.ts",
+    "./acp": "./src/acp.ts"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "1.4.0",
+    "@daemon/browser": "workspace:*",
+    "@daemon/broker": "workspace:*",
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "@daemon/site-probes": "workspace:*"
+  },
+  "devDependencies": {
+    "@daemon/adapter-fake": "workspace:*",
+    "@daemon/hands-daemon": "workspace:*",
+    "@daemon/kernel": "workspace:*",
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis"
+  }
+}

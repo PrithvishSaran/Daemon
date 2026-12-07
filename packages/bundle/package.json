@@ -1,0 +1,42 @@
+{
+  "name": "@daemon/bundle",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The daemon dsh bundle: the plugin rows and presets daemon mounts into the dsh host.",
+  "files": [
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.2.2-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  },
+  "exports": {
+    "./install": "./src/install.ts"
+  },
+  "dependencies": {
+    "@daemon/browser": "workspace:*",
+    "@daemon/console": "workspace:*",
+    "@daemon/contract": "workspace:*",
+    "@daemon/desk": "workspace:*",
+    "@daemon/hands-daemon": "workspace:*",
+    "@daemon/learner": "workspace:*",
+    "@daemon/memory": "workspace:*",
+    "@daemon/models": "workspace:*",
+    "@daemon/openui": "workspace:*",
+    "@daemon/presets": "workspace:*",
+    "@daemon/relay": "workspace:*",
+    "@daemon/resources": "workspace:*",
+    "@daemon/router": "workspace:*",
+    "@daemon/skill-library": "workspace:*",
+    "@daemon/step-guard": "workspace:*",
+    "@daemon/supervisor": "workspace:*",
+    "yaml": "2.9.0"
+  }
+}

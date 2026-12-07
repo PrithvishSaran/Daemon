@@ -1,0 +1,26 @@
+{
+  "name": "@daemon/presets",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "daemon's pickable presets: the picker shows only them, each knows the others, and a session suggests a new chat on the preset that fits a task it cannot do (the suggest_preset card).",
+  "exports": {
+    ".": "./src/plugin.ts",
+    "./guide": "./src/guide-plugin.ts",
+    "./catalog": "./src/catalog.ts",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  },
+  "files": [
+    "src",
+    "lib/client.js"
+  ],
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../../deepseek-harness/vendor/cordis"
+  }
+}

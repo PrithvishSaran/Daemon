@@ -1,0 +1,12 @@
+packages:
+  - kernel
+  - supervisor
+  - hands-daemon
+  - site-link
+  - packages/*
+
+# pnpm 11 fails an install on any unlisted lifecycle script. pi-ai's provider catalog (packages/broker)
+# pulls these in; their scripts are no-ops daemon does not need (the harness denies them the same way).
+allowBuilds:
+  '@google/genai': false
+  protobufjs: false

@@ -1,0 +1,14 @@
+{
+  "name": "@daemon/adapter-email",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Email: IMAP IDLE in, SMTP out, threads by References, senders known only after DKIM or SPF pass.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/fake-mail.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  }
+}

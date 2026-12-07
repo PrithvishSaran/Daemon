@@ -1,0 +1,66 @@
+/* The card page: transparent, so the card sits on dsh's own chat surface in light and dark. The host
+   also sends that surface's colour, which entry.tsx sets as --openui-foreground (the library's canvas),
+   so panels, buttons and fields share it; the values below are the fallback. */
+
+/* The library takes its neutrals from OpenUI's chat shell (--openui-*, light values as fallbacks);
+   there is no shell here, so the dark ones are set on the page's root, where theme.css declares --iui-*. */
+:root[data-theme="dark"] {
+  --openui-foreground: oklch(0.205 0 0 / 1);
+  --openui-text-neutral-primary: oklch(0.985 0 89.876 / 1);
+  --openui-text-neutral-secondary: oklch(0.985 0 89.876 / 0.6);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+/* The iframe is sized to the card, so the page never scrolls; flow-root keeps the last child's margin
+   inside body, where the height is measured. */
+html {
+  overflow: hidden;
+}
+
+body {
+  display: flow-root;
+}
+
+.daemon-openui {
+  color: var(--iui-ink);
+  font-family: var(--iui-font);
+  font-size: 15px;
+  line-height: 1.6;
+  padding: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* Set by legibility.ts on a label that would be close to invisible on what is painted under it. */
+[data-iui-ink="dark"] {
+  color: #0d0d0d !important;
+  --iui-ink: #0d0d0d;
+  --iui-muted: rgb(13 13 13 / 72%);
+  --iui-faint: rgb(13 13 13 / 55%);
+}
+
+[data-iui-ink="light"] {
+  color: #ffffff !important;
+  --iui-ink: #ffffff;
+  --iui-muted: rgb(255 255 255 / 72%);
+  --iui-faint: rgb(255 255 255 / 55%);
+}
+
+text[data-iui-ink="dark"] {
+  fill: #0d0d0d !important;
+}
+
+text[data-iui-ink="light"] {
+  fill: #ffffff !important;
+}
+
+.daemon-openui-failed {
+  margin: 0;
+  color: var(--iui-muted);
+  font-size: 13px;
+}

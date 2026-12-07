@@ -1,0 +1,10 @@
+# The baton tools, loaded only into the daemon-hands profile (hands-world workers).
+- insert:
+    - id: daemon-hands-baton
+      name: '@daemon/hands-baton/plugin'
+    # The skill library: the published copy the relay names in DAEMON_SKILL_LIBRARY.
+    - id: daemon-skill-library
+      name: '@daemon/skill-library/plugin'
+    # The runaway-step guard: a worker's reply that streams too long, grows too large or loops is stopped.
+    - id: daemon-step-guard
+      name: '@daemon/step-guard/plugin'

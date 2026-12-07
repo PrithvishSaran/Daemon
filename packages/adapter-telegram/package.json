@@ -1,0 +1,14 @@
+{
+  "name": "@daemon/adapter-telegram",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram Bot API adapter: long polling with a persisted offset, inline keyboards, reply chains.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/fake-telegram.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  }
+}

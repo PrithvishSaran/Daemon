@@ -1,0 +1,18 @@
+{
+  "name": "@daemon/adapter-slack",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Slack through Socket Mode: events over a WebSocket opened with the app-level token, replies through the Web API with the bot token. No public URL.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/fake-slack.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.1",
+    "ws": "8.21.3"
+  }
+}

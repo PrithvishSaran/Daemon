@@ -1,0 +1,12 @@
+{
+  "name": "@daemon/link",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The link between a brain and a site: numbered byte streams with flow control over one connection, the site key, the control messages, and reconnect timing. Used by the kernel's hub and by the site link.",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "zod": "4.4.3"
+  }
+}

@@ -1,0 +1,8 @@
+# The Office add-on (dsh bundle @daemon/office): turn it on or off on the app's Plugins page.
+# `presets` lists the agent presets whose agents get the office tools; edit it in the profile patch
+# (an override row with this id) to give them to more presets.
+- insert:
+    - id: daemon-office
+      name: '@daemon/office/plugin'
+      config:
+        presets: [daemon, daemon-ops]

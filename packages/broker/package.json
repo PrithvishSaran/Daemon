@@ -1,0 +1,21 @@
+{
+  "name": "@daemon/broker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Host-side model broker for the hands world: swaps a leg's placeholder token for the real Codex grant, meters every request into weekly-% and refuses it when the budget says so.",
+  "exports": {
+    ".": "./src/broker.ts",
+    "./grant": "./src/grant.ts"
+  },
+  "dependencies": {
+    "@daemon/contract": "workspace:*",
+    "@daemon/core": "workspace:*",
+    "@deepseek-ai/dsh-llm-pi-ai": "link:../../../deepseek-harness/packages/llm/llm-pi-ai",
+    "@earendil-works/pi-ai": "1.3.0"
+  },
+  "devDependencies": {
+    "@daemon/kernel": "workspace:*",
+    "@daemon/adapter-fake": "workspace:*"
+  }
+}
