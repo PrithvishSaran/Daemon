@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/home.png" width="900" alt="daemon's home page: a new chat, the workspace and agent pickers, and the pages in the sidebar">
+  <img src="docs/images/demo.gif" width="900" alt="daemon in under a minute: the home screen, then it remembers you in a new chat, takes messages from chat platforms, has nine chat modes, runs a big job as a campaign with a checker, watches itself, and installs with one command">
 </p>
 
 daemon is built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`).
