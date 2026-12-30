@@ -23,6 +23,7 @@
   <a href="https://prithvishsaran.github.io/Daemon/guide/">How it works</a> ·
   <a href="#install">Install</a> ·
   <a href="#everyday-commands">Commands</a> ·
+  <a href="#use-a-skill-from-github">Skills</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
 
@@ -158,6 +159,44 @@ each machine's native packages come from npm at install.
 | `daemon update` | Install the newest release (or pull, for a source install) and restart; your data is kept |
 | `daemon autostart on` | Start daemon when you log in (no admin rights needed) |
 | `daemon doctor` | Check the install; each gap comes with the command that fixes it |
+
+## Use a skill from GitHub
+
+*In versions after v0.1.0, or from source.*
+
+In a **daemon** or **Ops** chat, paste a public GitHub link and ask to preview the skill. Review
+the pinned source and the file list before asking to install it. The chat tool uses the app's usual
+approval settings. Full access allows changes without a separate approval prompt.
+
+From the CLI, preview a repository, a skill folder, or a link to its `SKILL.md` file.
+
+```sh
+daemon skill install "https://github.com/OWNER/REPO/tree/main/skills/NAME" --dry-run
+```
+
+The preview prints a commit-pinned link. Use that link for the install.
+
+```sh
+daemon skill install "PINNED_URL"
+```
+
+Open a new **daemon**, **Code**, **Review**, **Ops**, **Batch** or **Builder** chat and name the
+skill. Its invocation settings still apply. **Chat**, **Research**, **Terminal** and the messaging
+Desk lack the skill tool. Background workers have separate homes. The messaging command `/skills`
+shows the learned library, which is separate from these installed files.
+
+- Choose one directory containing a UTF-8 `SKILL.md` with YAML fields `name` (lowercase kebab-case)
+  and `description`, followed by instructions. For a collection, use the specific folder link.
+  Use a commit link for branches with slashes in their names.
+- The installer copies that directory, including references, assets and scripts, under
+  `$DAEMON_HOME/skills/<name>` (default `~/.daemon/skills/<name>`). It checks downloaded files
+  against the GitHub tree. It runs no downloaded scripts and installs no tools or dependencies.
+  Review third-party instructions and code before use. A matching hash establishes file identity only.
+- Each import accepts up to 128 regular files, 16 MiB total, and a 256 KiB manifest. Links,
+  submodules, private repositories and incomplete GitHub trees are unsupported.
+  An existing destination or same-name flat Markdown file stops the install. To disable or replace
+  an import, move its directory outside the skills folder and start a new chat.
+- A plugin, MCP server, model-specific hook or external service may require its own setup.
 
 ## Your data
 

@@ -5,14 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>daemon: an always-on, self-improving agent OS and IT department</title>
 <meta name="description" content="daemon is an always-on, self-improving agent OS that works as your IT department. Built for long-running jobs: it watches your servers, sites and tests, works through tasks on a locked-down worker account, and learns from every correction. Open source, on your server or PC.">
+<meta property="og:title" content="daemon: an always-on agent OS that works as your IT department">
+<meta property="og:description" content="Watches your servers, sites and tests, works through long jobs, and learns from every correction. Open source, on your server or PC.">
+<meta property="og:image" content="https://prithvishsaran.github.io/Daemon/img/card.png">
+<meta property="og:url" content="https://prithvishsaran.github.io/Daemon/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="page.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 :root { color-scheme: dark; --bg: #000; --ink: #e9e6df; --muted: #8c8983; --line: #2a2927; --node: #0b0b0a; }
 * { box-sizing: border-box; }
 html, body { min-height: 100%; margin: 0; }
-body { display: grid; place-items: center; padding: 40px 24px; background: var(--bg); color: var(--ink);
+body { background: var(--bg); color: var(--ink);
   font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { width: min(100%, 1120px); display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 64px; align-items: center; }
+.hero { width: min(100% - 48px, 1120px); min-height: calc(100svh - 76px); margin: 0 auto; padding: 24px 0 64px; display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 64px; align-items: center; }
 .text { display: flex; flex-direction: column; align-items: flex-start; gap: 28px; }
 .mark { display: flex; align-items: center; gap: 14px; }
 .mark svg { width: 44px; height: 44px; flex: none; }
@@ -59,7 +66,7 @@ ol.steps li + li { margin-top: 6px; }
 ol.steps b { color: var(--ink); font-weight: 500; font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: 12px; margin-right: 6px; }
 .static figcaption, .static .hand { display: none; }
 .static ol.steps { display: block; }
-@media (max-width: 900px) { main { grid-template-columns: 1fr; gap: 48px; } }
+@media (max-width: 900px) { .hero { grid-template-columns: 1fr; gap: 48px; } }
 @media (max-width: 600px) { .ev text { font-size: 20px; } .day, .hr { font-size: 17px; } }
 @media (prefers-reduced-motion: no-preference) {
   .mark path { animation: draw 900ms cubic-bezier(.2, .7, .2, 1) both; }
@@ -74,20 +81,21 @@ ol.steps b { color: var(--ink); font-weight: 500; font-family: ui-monospace, "Ca
 </style>
 </head>
 <body>
-<main>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+  <a class="mark" href="#main">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 11V5h8a11 11 0 0 1 0 22H7v-6M4 16h11"/></svg>
+    <span class="name">daemon</span>
+  </a>
+  <nav aria-label="Page"><a href="#install">Install</a><a href="#watch">What it does</a><a href="#modes">Modes</a><a href="#limits">Safety</a><a href="guide/">Guide</a><a href="https://github.com/__DAEMON_REPOSITORY__">GitHub</a></nav>
+</header>
+<main id="main">
+<section class="hero">
   <div class="text">
-    <div class="mark rise">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 11V5h8a11 11 0 0 1 0 22H7v-6M4 16h11"/></svg>
-      <span class="name">daemon</span>
-    </div>
     <h1 class="rise">An always-on agent OS that works as your IT department.</h1>
     <p class="rise">Built for long-running jobs, on your server or your PC. It <b>watches your servers, sites and tests</b> and opens one incident when something breaks, <b>works through tasks for hours on a locked-down worker account</b>, and is <b>self-improving</b>: your corrections become rules, and finished work becomes skills overnight. One <b>all-purpose agent with nine chat modes</b>: Chat, Code, Review, Research, Ops and more. Reach it from its web app, Telegram, Discord, Slack, email and GitHub.</p>
-    <a class="repo rise" href="https://github.com/__DAEMON_REPOSITORY__">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
-      github.com/__DAEMON_REPOSITORY__
-    </a>
-    <a class="repo rise" href="guide/">How daemon works</a>
-    <small class="rise">MIT licensed. Built on DeepSeek Harness. Install steps and docs are in the repository.</small>
+    <p class="acts rise"><a class="go" href="#install">Install daemon</a><a class="repo" href="https://github.com/__DAEMON_REPOSITORY__">Source on GitHub</a></p>
+    <small class="rise">MIT licensed. Runs on Windows and Linux. Built on DeepSeek Harness.</small>
   </div>
   <figure id="fig" class="static">
     <ul class="tags" aria-hidden="true"><li data-tag="in the background">in the background</li><li data-tag="memory">memory</li><li data-tag="self-editing">self-editing</li><li data-tag="self-improving">self-improving</li></ul>
@@ -109,9 +117,94 @@ ol.steps b { color: var(--ink); font-weight: 500; font-family: ui-monospace, "Ca
     <ol class="steps"><li><b>in the background</b> 07:30. A routine you set runs on its own and sends you its brief.</li><li><b>memory</b> While you chat, it learns about you in the background. /remember pins a fact for good.</li><li><b>self-improving</b> You say /wrong. It drafts a lesson; keep it and the house rule runs on trial.</li><li><b>self-editing</b> It drafts a fix to its own code on a copy and lists every changed file. Nothing lands until you press Apply.</li><li><b>in the background</b> A watch fails. It tells you once, works on it if you asked, and tells you when it recovers.</li><li><b>in the background</b> A process stops. The supervisor starts it again, and the kernel keeps its place.</li><li><b>self-improving</b> 02:30. With nightly learning on, finished work becomes skills, admitted only after replays and gates.</li><li><b>memory</b> 03:30. The night review goes over what it knows about you and updates it.</li><li><b>in the background</b> 04:30. It backs itself up, and checks that a backup opens every week.</li></ol>
     <p class="note">Night times are daemon&rsquo;s defaults. Daytime events are examples.</p>
   </figure>
+</section>
+
+<section class="install" id="install" aria-labelledby="install-h">
+  <div>
+    <h2 id="install-h">One command, nothing to prepare</h2>
+    <p>No git, no Node and no build. The installer downloads the newest release, checks its SHA-256, and brings its own Node if yours is older.</p>
+  </div>
+  <div class="term">
+    <div class="os" role="group" aria-label="Your system"><button type="button" data-os="win" aria-pressed="true">Windows</button><button type="button" data-os="linux" aria-pressed="false">Linux</button></div>
+    <div class="line"><code id="cmd">irm https://github.com/__DAEMON_REPOSITORY__/releases/latest/download/get.ps1 | iex</code><button type="button" id="copy">Copy</button></div>
+    <p>Then, in a new terminal:</p>
+    <dl><div><dt><code>daemon setup</code></dt><dd>Sign in to a model: ChatGPT, Claude, OpenRouter, Copilot or any API key</dd></div><div><dt><code>daemon start</code></dt><dd>Prints the link that opens the app</dd></div></dl>
+  </div>
+</section>
+
+<section class="show" id="watch">
+  <div class="words">
+    <h2>It tells you once, not all night</h2>
+    <p>Point it at a server, a page or a test run. Watches are checked by code, without a model call. When one fails you get a single incident, and a second message when it recovers.</p>
+    <p>Routines run on their schedule and send you the result. daemon watches itself the same way: its connections, disk, backups and sign-ins, every 5 minutes.</p>
+  </div>
+  <img src="img/automations.webp" width="960" height="790" loading="lazy" alt="The Automations page: a weekday brief at 07:30, one open incident, and nine built-in checks. One of them is failing and marked in red.">
+</section>
+
+<section class="relay" aria-labelledby="relay-h">
+  <h2 id="relay-h">Whoever does the work does not sign it off</h2>
+  <ol>
+    <li><h3>You hand over a job</h3><p>In the app, or from Telegram, Discord, Slack, email or GitHub. Large jobs are split into parts.</p></li>
+    <li><h3>A worker does it</h3><p>It runs under its own locked-down account, on the server or on a computer you linked. You can read along in its own words.</p></li>
+    <li><h3>A separate checker decides</h3><p>It looks at the result and either passes it or sends it back.</p></li>
+    <li><h3>You get the result</h3><p>With the files it made. If a process stopped on the way, the supervisor restarted it and the job kept its place.</p></li>
+  </ol>
+</section>
+
+<section class="show is-left">
+  <div class="words">
+    <h2>Correct it once</h2>
+    <p>Say <code>/wrong</code>, give a thumbs down or <code>/teach</code> a rule. daemon drafts a lesson, and once you keep it, the rule runs on trial.</p>
+    <p>It also learns about you from your chats, with secrets taken out. Each fact shows where it came from, and <code>/forget</code> removes it. With nightly learning on, finished work becomes skills, but only those that win when old tasks are replayed.</p>
+  </div>
+  <img src="img/learning.webp" width="960" height="740" loading="lazy" alt="The Learning page: nine facts daemon learned about the owner of a bakery, each with its source, and the choice for nightly learning.">
+</section>
+
+<section class="modes" id="modes" aria-labelledby="modes-h">
+  <div class="modes__head">
+    <h2 id="modes-h">One agent, nine modes</h2>
+    <p>Pick one for each chat. A mode has only the tools its job needs, and offers to open another when it cannot do something.</p>
+  </div>
+  <div class="picker">
+    <div class="tabs" role="tablist" aria-label="Chat modes" id="tabs"></div>
+    <div class="mode" role="tabpanel" id="mode" aria-live="polite"><h3></h3><p></p><q></q></div>
+  </div>
+  <noscript><p>daemon, Chat, Code, Review, Research, Ops, Batch, Terminal and Builder.</p></noscript>
+</section>
+
+<section class="show">
+  <div class="words">
+    <h2>Watch its browser, or take over</h2>
+    <p>daemon has a browser of its own. See the page it is on, and click into it whenever you want the wheel. It can also use your Chrome, if you allow that.</p>
+  </div>
+  <img src="img/browser.webp" width="1144" height="666" loading="lazy" alt="The Browser page: a news site open in daemon's own browser, with a note that you can click the page to take over.">
+</section>
+
+<section class="limits" id="limits" aria-labelledby="limits-h">
+  <h2 id="limits-h">What keeps it in line</h2>
+  <dl>
+    <div><dt>Its own code needs your press</dt><dd>Changes to its settings and code arrive as cards with Apply and Discard. A fix is drafted on a copy and lists every file it touches.</dd></div>
+    <div><dt>Workers are boxed in</dt><dd>Background work stays off unless a check at every start finds the worker's boundary intact.</dd></div>
+    <div><dt>Operations ask first</dt><dd>Ops mode asks before it changes anything on your machines.</dd></div>
+    <div><dt>Spending can be capped</dt><dd>Model use is counted as a share of your weekly allowance. Caps are optional.</dd></div>
+    <div><dt>Your data stays with you</dt><dd>Chats, memory and settings live in one folder on your machine. Updates copy the database before new code runs.</dd></div>
+    <div><dt>What you should know</dt><dd>daemon uses your own model accounts, so what it reads for a task goes to that provider. Linking more computers needs daemon on a server. It comes without a warranty.</dd></div>
+  </dl>
+</section>
+
+<section class="more">
+  <h2>Read how it works</h2>
+  <p>The guide explains every part in 46 short chapters with moving figures: how messages survive a crash, why one process writes the database, and how a skill earns its place.</p>
+  <p class="acts"><a class="go" href="guide/">Open the guide</a><a class="repo" href="https://github.com/__DAEMON_REPOSITORY__#readme">Read the README</a></p>
+</section>
 </main>
+<footer>
+  <p><a href="https://github.com/__DAEMON_REPOSITORY__">GitHub</a><a href="https://github.com/__DAEMON_REPOSITORY__/releases">Releases</a><a href="https://github.com/__DAEMON_REPOSITORY__/issues">Report a problem</a><a href="https://github.com/__DAEMON_REPOSITORY__/blob/main/LICENSE">MIT License</a></p>
+  <p>The bakery in the pictures is made up.</p>
+</footer>
 <script>window.DAEMON_DAY = [{"hour": 7.5, "tag": "in the background", "say": "07:30. A routine you set runs on its own and sends you its brief."}, {"hour": 10, "tag": "memory", "say": "While you chat, it learns about you in the background. /remember pins a fact for good."}, {"hour": 13, "tag": "self-improving", "say": "You say /wrong. It drafts a lesson; keep it and the house rule runs on trial."}, {"hour": 16, "tag": "self-editing", "say": "It drafts a fix to its own code on a copy and lists every changed file. Nothing lands until you press Apply."}, {"hour": 20, "tag": "in the background", "say": "A watch fails. It tells you once, works on it if you asked, and tells you when it recovers."}, {"hour": 23, "tag": "in the background", "say": "A process stops. The supervisor starts it again, and the kernel keeps its place."}, {"hour": 26.5, "tag": "self-improving", "say": "02:30. With nightly learning on, finished work becomes skills, admitted only after replays and gates."}, {"hour": 27.5, "tag": "memory", "say": "03:30. The night review goes over what it knows about you and updates it."}, {"hour": 28.5, "tag": "in the background", "say": "04:30. It backs itself up, and checks that a backup opens every week."}];</script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
 <script src="map.js" defer></script>
+<script src="page.js" defer></script>
 </body>
 </html>
