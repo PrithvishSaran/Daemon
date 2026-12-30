@@ -46,16 +46,8 @@ function viewerUrl(desk, view) {
 }
 
 function useDesk() {
-  const [desk, setDesk] = useState(null)
-  const [error, setError] = useState('')
-  const reload = useCallback(async () => {
-    try { setDesk(await call('desk')); setError('') } catch (err) { setError(err.message) }
-  }, [])
-  useEffect(() => {
-    void reload()
-    const timer = setInterval(reload, STATE_EVERY_MS)
-    return () => clearInterval(timer)
-  }, [reload])
+  const read = useCallback(signal => call('desk', undefined, signal), [])
+  const { data: desk, error, setError, replace: setDesk } = usePagePoll(read, STATE_EVERY_MS)
   return { desk, error, setError, setDesk }
 }
 
@@ -261,11 +253,14 @@ function DeskPane({ sessionId }) {
 function watchDesk(sidebar) {
   let seen = 0
   let stopped = false
+  let pending = false
   const tick = async () => {
     const chat = sidebar.mounted.getSnapshot()
     if (chat === undefined || document.visibilityState !== 'visible') return
+    if (pending) return
+    pending = true
     let desk
-    try { desk = await call('desk') } catch { return }
+    try { desk = await call('desk', undefined, AbortSignal.timeout(10000)) } catch { return } finally { pending = false }
     // The cloud Chrome when the server has one, else the in-app display.
     const work = desk.cloud ? { live: true, chat: desk.cloud.chat, at: desk.cloud.agentAt } : { live: desk.running, chat: desk.chat, at: desk.agentAt }
     if (stopped || sidebar.mounted.getSnapshot() !== chat || !work.live || work.chat !== chat || work.at <= seen) return

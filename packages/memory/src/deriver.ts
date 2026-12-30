@@ -90,6 +90,7 @@ export class Deriver {
 
   /** A Desk session that may trigger the deriver once it goes idle. */
   watch(sessionId: string, personId: string, parent: () => unknown, idle: () => boolean): void {
+    if (this.abort.signal.aborted) return
     if (!this.watched.has(sessionId)) this.watched.set(sessionId, { personId, parent, idle })
     this.activity(sessionId)
   }
@@ -98,7 +99,12 @@ export class Deriver {
   activity(sessionId: string): void {
     const w = this.watched.get(sessionId)
     if (!w) return
-    clearTimeout(w.timer)
+    // The policy callback opens SQLite. Reuse the timer for this burst instead
+    // of reopening the database for every streaming event.
+    if (w.timer) {
+      w.timer.refresh()
+      return
+    }
     w.timer = setTimeout(() => this.onIdle(sessionId), this.policy().idleSeconds * 1000)
     w.timer.unref()
   }
@@ -147,11 +153,16 @@ export class Deriver {
   private onIdle(sessionId: string): void {
     const w = this.watched.get(sessionId)
     if (!w) return
+    w.timer = undefined
+    const parent = w.parent()
+    // App sessions register on each capture. Disposed Desks no longer have
+    // an agent and must not reschedule themselves forever.
+    if (parent == null) this.watched.delete(sessionId)
     if (!w.idle()) {
       this.activity(sessionId)
       return
     }
-    void this.derive(w.personId, w.parent() ?? null, 'idle').catch(error => this.log(`memory deriver: ${String(error)}`))
+    void this.derive(w.personId, parent ?? null, 'idle').catch(error => this.log(`memory deriver: ${String(error)}`))
   }
 
   /** Never two background runs at once: a trigger during a run does nothing. */

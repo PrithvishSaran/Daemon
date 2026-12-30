@@ -51,13 +51,14 @@ export class ConsolidateRunner {
         for (const arm of ['without', 'with'] as const) {
           const skill: SkillUnderTest | null = arm === 'with' ? candidate.withSkill : candidate.withoutSkill
           for (let seed = replay.runs[arm]; seed < work.seeds; seed++) {
-            const admission = await kernel.call('budget.admit', { role: 'learner', model: this.model(), estimate: { input: 8000, cached: 0, output: 1500 } })
+            const model = this.model()
+            const admission = await kernel.call('budget.admit', { role: 'learner', model, estimate: { input: 8000, cached: 0, output: 1500 } })
             if (!admission.ok) return { runs, stoppedBy: admission.message }
             const { runId } = await kernel.call('learner.runStart', { replayId: replay.replayId, candidateId: candidate.candidateId, arm, seed })
             let result: ArmResult | null = null
             let error: string | null = null
             try {
-              result = await this.arm(this.deps, replay, skill, { effort: work.effort, minutes: work.minutes })
+              result = await this.arm(this.deps, replay, skill, { model, effort: work.effort, minutes: work.minutes })
             } catch (caught) {
               error = String(caught).slice(0, 2000)
             }
@@ -70,10 +71,11 @@ export class ConsolidateRunner {
     }
     // Retention: each due older replay once, on the library as it is.
     for (const replay of work.retention) {
-      const admission = await kernel.call('budget.admit', { role: 'learner', model: this.model(), estimate: { input: 8000, cached: 0, output: 1500 } })
+      const model = this.model()
+      const admission = await kernel.call('budget.admit', { role: 'learner', model, estimate: { input: 8000, cached: 0, output: 1500 } })
       if (!admission.ok) return { runs, stoppedBy: admission.message }
       const { runId } = await kernel.call('learner.runStart', { replayId: replay.replayId, candidateId: null, arm: 'without', seed: 0 })
-      const result = await this.arm(this.deps, replay, null, { effort: work.effort, minutes: work.minutes }).catch((caught: unknown) => String(caught))
+      const result = await this.arm(this.deps, replay, null, { model, effort: work.effort, minutes: work.minutes }).catch((caught: unknown) => String(caught))
       await kernel.call('learner.runEnd', typeof result === 'string' ? { runId, passed: null, report: null, error: result.slice(0, 2000) } : { runId, passed: result.passed, report: result, error: null })
       runs++
     }

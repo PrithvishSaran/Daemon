@@ -59,14 +59,40 @@ export function readSessionLog(path: string): SessionEvent[] {
 
 type Content = ReadonlyArray<{ type: string, text?: string, name?: string, arguments?: string }>
 
+/** Correlate calls and results. Failed or interrupted skill calls must not suppress learning. */
+export class SkillLoads {
+  private readonly pending = new Map<string, string>()
+
+  observe(event: Pick<SessionEvent, 'type' | 'data'>): string | undefined {
+    if (event.type === 'tool/call') {
+      const call = event.data as { name?: string, callId?: string, arguments?: unknown }
+      if (typeof call.callId !== 'string') return
+      this.pending.delete(call.callId)
+      if (call.name !== 'skill') return
+      const skill = parseArgs(call.arguments)?.name
+      if (typeof skill === 'string' && skill) this.pending.set(call.callId, skill)
+    } else if (event.type === 'tool/result') {
+      const { message } = event.data as { message?: { toolCallId?: string, isError?: boolean } }
+      if (typeof message?.toolCallId !== 'string') return
+      const skill = this.pending.get(message.toolCallId)
+      this.pending.delete(message.toolCallId)
+      if (!message.isError) return skill
+    }
+    return undefined
+  }
+}
+
 export function project(events: readonly SessionEvent[], options: { context: 'desk' | 'worker', label: string, maxChars?: number }): SessionProjection {
   const maxChars = options.maxChars ?? 2000
   const clip = (text: string) => (text.length > maxChars ? `${text.slice(0, maxChars)}…` : text)
   const spans: LabelledText[] = []
   const toolOf = new Map<string, string>()
   const skillLoads = new Set<string>()
+  const tracker = new SkillLoads()
   let toolCalls = 0
   for (const event of events) {
+    const loaded = tracker.observe(event)
+    if (loaded) skillLoads.add(loaded)
     const data = event.data as Record<string, unknown>
     if (event.type === 'user/message' && options.context === 'desk') {
       const text = texts(data.content as Content)
@@ -81,10 +107,6 @@ export function project(events: readonly SessionEvent[], options: { context: 'de
       const name = String(data.name)
       toolCalls++
       toolOf.set(String(data.callId), name)
-      if (name === 'skill') {
-        const skill = parseArgs(data.arguments).name
-        if (typeof skill === 'string') skillLoads.add(skill)
-      }
       spans.push({ origin: 'agent', label: `${options.label} ${name} call ${event.seq}`, text: clip(`${name}(${String(data.arguments ?? '')})`) })
     } else if (event.type === 'tool/result') {
       const message = data.message as { toolCallId?: string, content?: Content, isError?: boolean } | undefined

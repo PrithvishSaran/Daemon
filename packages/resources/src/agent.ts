@@ -8,6 +8,7 @@ import { contextNote, summary } from './render.ts'
  * prompt cache untouched.
  */
 
+const SAMPLE_TTL_MS = 15_000
 const NOTE_REFRESH_MS = 30 * 60_000
 
 interface ResourceTool {
@@ -72,12 +73,23 @@ export function machineTool(read: () => Promise<MachineReading> = readMachine): 
 
 /** Registers the tool and the context note on `host`. `makeNote` builds the host's message from the note's text. */
 export function applyMachineContext(host: ResourceHost, makeNote: (text: string) => unknown, read: () => Promise<MachineReading> = readMachine): void {
+  // Coalesce concurrent first steps. An explicit tool request still takes a fresh sample.
+  let sample: { at: number, reading: Promise<MachineReading> } | undefined
+  function recentReading(): Promise<MachineReading> {
+    if (sample && Date.now() - sample.at < SAMPLE_TTL_MS) return sample.reading
+    const reading = read()
+    sample = { at: Date.now(), reading }
+    void reading.catch(() => { if (sample?.reading === reading) sample = undefined })
+    return reading
+  }
   host.tools.register(machineTool(read))
   const noted = new WeakMap<object, { at: number, level: Pressure }>()
   host.on('agent/pre-step', async ({ agent, step, signal }, next) => {
     const decision = await next()
     if (step !== 1 || decision.kind === 'reject' || signal.aborted) return decision
-    const reading = await read()
+    // The optional note must not block a turn when a machine probe fails.
+    const reading = await recentReading().catch(() => null)
+    if (!reading || signal.aborted) return decision
     const level = pressure(reading)
     const last = noted.get(agent.session)
     if (last !== undefined && last.level === level && Date.now() - last.at < NOTE_REFRESH_MS) return decision

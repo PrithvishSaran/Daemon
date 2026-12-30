@@ -317,6 +317,8 @@ export class McpEndpoint {
     const auto = connection.browser === 'auto'
     // Each call prefers the owner's Chrome while it is reachable: an agent's connection serves many chats.
     if (auto && connection.caller.kind !== 'owner') return null
+    // Chrome dropped the connection (restarted, sharing toggled, link reconnected): attach again.
+    if (connection.chrome !== null && !this.chrome.holds(connection.chrome)) connection.chrome = null
     let site: string | null = null
     let missed: ChromeUnavailable | null = null
     if (connection.browser !== 'cloud') {

@@ -19,6 +19,18 @@ describe('relay first slice', () => {
     expect(read('SELECT revoked_at IS NOT NULL AS revoked FROM leg_bearers')).toEqual([{ revoked: 1 }])
   })
 
+  it('sends the configured worker route through ACP and meters that model', async () => {
+    const { client, relay, request, read, stage } = await boot()
+    const { policy } = await client.call('policy.current', {})
+    policy.routes.roles.worker = 'demanding'
+    await client.call('policy.propose', { policy, author: 'test', reason: 'exercise worker route' })
+    const { ticketId } = await request('Draft release notes')
+    await relay.start()
+    cleanups.push(() => relay.stop())
+    await until(() => stage(ticketId) === 'ready')
+    expect(read('SELECT model FROM spend WHERE ticket_id = ?', ticketId)).toEqual([{ model: policy.routes.demanding.model }])
+  })
+
   it('names unreadable sources in the result instead of reporting a quiet day', async () => {
     const { relay, request, read, stage } = await boot()
     const { ticketId } = await request('Write the morning brief [unreadable]')

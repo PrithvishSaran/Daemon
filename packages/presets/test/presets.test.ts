@@ -10,7 +10,7 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length
 const routeLines = (text: string) => text.split('\n').filter(line => line.startsWith('- ') && line.includes(' → '))
 /** Tools a capability line may name only when the preset mounts them. */
 const TOOLS: Record<keyof Reach, readonly string[]> = {
-  daemon: ['daemon_work', 'daemon_status', 'daemon_routine_add', 'daemon_watch_add', 'daemon_settings_change', 'daemon_platform_change'],
+  daemon: ['daemon_skill', 'daemon_work', 'daemon_status', 'daemon_routine_add', 'daemon_watch_add', 'daemon_settings_change', 'daemon_platform_change'],
   shell: ['the shell'],
   edit: ['shell and file tools'],
   web: ['web_search', 'web_fetch'],
@@ -56,7 +56,7 @@ describe('the capability map', () => {
   })
 
   it('stays compact enough to send on every turn', () => {
-    for (const p of PRESETS) expect(words(capabilitiesText(p)), p.id).toBeLessThanOrEqual(780)
+    for (const p of PRESETS) expect(words(capabilitiesText(p)), p.id).toBeLessThanOrEqual(500)
   })
 
   it('suggest_preset offers only the other presets and checks its answer', async () => {

@@ -136,7 +136,9 @@ export class MemoryLevel1 {
             UPDATE mem_facts SET status = 'superseded', superseded_by = ?, updated_at = ? WHERE id = ? AND status = 'active'
           `).run(by, this.now().toISOString(), s.factId).changes)
         }
-        if (result.episodeSummary) {
+        // The owner-only capture stream has consecutive rowids until a forget.
+        // A summary has no per-quote evidence to validate across a deleted gap.
+        if (result.episodeSummary && messages.size === upTo - cursor) {
           this.db.prepare(`
             INSERT INTO mem_episodes (id, session_id, person_ids, summary, from_seq, to_seq, at, source) VALUES (?, ?, ?, ?, ?, ?, ?, 'deriver')
           `).run(`e_${uuidv7(this.now().getTime()).replaceAll('-', '').slice(-12)}`, `deriver:${personId}`, JSON.stringify([personId]), result.episodeSummary, cursor + 1, upTo, this.now().toISOString())

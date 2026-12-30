@@ -30,9 +30,9 @@ export interface ConsolidateWork {
     /** The library as it would be with the candidate, and as it is (null: no such skill yet). */
     readonly withSkill: ArmSkill
     readonly withoutSkill: ArmSkill | null
-    readonly replays: Array<{ replayId: string, request: string, repoPath: string, baseCommit: string, checks: ReplayCheck[], runs: { with: number, without: number } }>
+    readonly replays: Array<{ site: string | null, taskClass: string, replayId: string, request: string, repoPath: string, baseCommit: string, checks: ReplayCheck[], runs: { with: number, without: number } }>
   }>
-  readonly retention: Array<{ replayId: string, request: string, repoPath: string, baseCommit: string, checks: ReplayCheck[] }>
+  readonly retention: Array<{ site: string | null, taskClass: string, replayId: string, request: string, repoPath: string, baseCommit: string, checks: ReplayCheck[] }>
 }
 
 /**
@@ -111,11 +111,19 @@ export class Consolidate {
   work(runId: string): ConsolidateWork {
     const learner = learningSettings(this.policy.current().policy)
     const edits = Number(this.db.prepare('SELECT edits FROM consolidate_runs WHERE run_id = ?').get(runId)?.edits ?? 0)
-    const replays = this.db.prepare('SELECT replay_id, request, repo_path, base_commit, checks, project, task_class FROM replays WHERE holdout = 0 ORDER BY created_at').all()
+    const replays = this.db.prepare(`
+      SELECT r.replay_id, r.request, r.repo_path, r.base_commit, r.checks, r.project, t.site_id, r.task_class
+      FROM replays r LEFT JOIN tickets t ON t.ticket_id = r.ticket_id
+      WHERE r.holdout = 0 ORDER BY r.created_at
+    `).all().map(r => ({
+      project: String(r.project), site: r.site_id == null ? null : String(r.project), taskClass: String(r.task_class),
+      replayId: String(r.replay_id), request: String(r.request), repoPath: String(r.repo_path), baseCommit: String(r.base_commit),
+      checks: JSON.parse(String(r.checks)) as ReplayCheck[],
+    }))
     const staged = this.db.prepare("SELECT candidate_id, kind, skill, description, delta, scope FROM candidates WHERE status = 'staged' ORDER BY created_at").all()
       .map((c) => {
         const scope = JSON.parse(String(c.scope)) as SkillScope
-        return { c, scope, mine: replays.filter(r => inScope(scope, { project: String(r.project), taskClass: String(r.task_class) })) }
+        return { c, mine: replays.filter(r => inScope(scope, r)) }
       })
     // Stable sort: equal evidence keeps the oldest first.
     if (learner.strongestFirst) staged.sort((a, b) => b.mine.length - a.mine.length)
@@ -125,18 +133,16 @@ export class Consolidate {
       if (mine.length < learner.minReplays) continue
       const arms = this.arms({ kind: String(c.kind), skill: String(c.skill), description: String(c.description), delta: String(c.delta) })
       if (arms === null) continue
+      const counts = this.runCounts(String(c.candidate_id))
       candidates.push({
         candidateId: String(c.candidate_id), skill: String(c.skill), ...arms,
-        replays: mine.map(r => ({
-          replayId: String(r.replay_id), request: String(r.request), repoPath: String(r.repo_path), baseCommit: String(r.base_commit),
-          checks: JSON.parse(String(r.checks)) as ReplayCheck[], runs: this.runCounts(String(c.candidate_id), String(r.replay_id)),
+        replays: mine.map(({ project: _project, ...r }) => ({
+          ...r, runs: counts.get(r.replayId) ?? { with: 0, without: 0 },
         })),
       })
     }
     const due = new Set(retentionDue(this.db, this.now(), learner.retentionPerNight))
-    const retention = replays.filter(r => due.has(String(r.replay_id))).map(r => ({
-      replayId: String(r.replay_id), request: String(r.request), repoPath: String(r.repo_path), baseCommit: String(r.base_commit), checks: JSON.parse(String(r.checks)) as ReplayCheck[],
-    }))
+    const retention = replays.filter(r => due.has(r.replayId)).map(({ project: _project, ...r }) => r)
     return { runId, seeds: learner.seeds, effort: learner.effort, minutes: learner.replayMinutes, candidates, retention }
   }
 
@@ -148,13 +154,14 @@ export class Consolidate {
       const learner = learningSettings(this.policy.current().policy)
       const scope = JSON.parse(String(c.scope)) as SkillScope
       const runs = this.db.prepare(`
-        SELECT r.replay_id, p.project, p.task_class, r.arm, r.passed FROM replay_runs r JOIN replays p ON p.replay_id = r.replay_id
+        SELECT r.replay_id, p.project, t.site_id, p.task_class, r.arm, r.passed
+        FROM replay_runs r JOIN replays p ON p.replay_id = r.replay_id LEFT JOIN tickets t ON t.ticket_id = p.ticket_id
         WHERE r.candidate_id = ? AND r.passed IS NOT NULL AND p.holdout = 0
       `).all(candidateId)
       const byReplay = new Map<string, PairedResult & { with: boolean[], without: boolean[] }>()
       for (const r of runs) {
         const key = String(r.replay_id)
-        const entry = byReplay.get(key) ?? { replayId: key, project: String(r.project), taskClass: String(r.task_class), with: [], without: [] }
+        const entry = byReplay.get(key) ?? { replayId: key, project: String(r.project), site: r.site_id == null ? null : String(r.project), taskClass: String(r.task_class), with: [], without: [] }
         entry[r.arm === 'with' ? 'with' : 'without'].push(r.passed === 1)
         byReplay.set(key, entry)
       }
@@ -219,8 +226,12 @@ export class Consolidate {
     return row ? JSON.parse(String(row.scope)) as SkillScope : null
   }
 
-  private runCounts(candidateId: string, replayId: string): { with: number, without: number } {
-    const rows = this.db.prepare('SELECT arm, COUNT(*) AS n FROM replay_runs WHERE candidate_id = ? AND replay_id = ? AND passed IS NOT NULL GROUP BY arm').all(candidateId, replayId)
-    return { with: Number(rows.find(r => r.arm === 'with')?.n ?? 0), without: Number(rows.find(r => r.arm === 'without')?.n ?? 0) }
+  /** One query per selected candidate, independent of how many replays match. */
+  private runCounts(candidateId: string): Map<string, { with: number, without: number }> {
+    const rows = this.db.prepare(`
+      SELECT replay_id, SUM(arm = 'with') AS enabled, SUM(arm = 'without') AS baseline
+      FROM replay_runs WHERE candidate_id = ? AND passed IS NOT NULL GROUP BY replay_id
+    `).all(candidateId)
+    return new Map(rows.map(r => [String(r.replay_id), { with: Number(r.enabled), without: Number(r.baseline) }]))
   }
 }

@@ -30,6 +30,13 @@ STYLES.push(`
 /** Polls the service for frames while mounted and sends the owner's input back. */
 function LiveView({ session, onChanged, fill, stageRef, onShortcut }) {
   const [frame, setFrame] = useState(null)
+  const [hidden, setHidden] = useState(() => document.hidden)
+  useEffect(() => {
+    const update = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', update)
+    update()
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
   const [closed, setClosed] = useState(false)
   const size = useRef({ width: 1280, height: 800 })
   const ownStage = useRef(null)
@@ -40,6 +47,7 @@ function LiveView({ session, onChanged, fill, stageRef, onShortcut }) {
   const driving = session.wheel === 'owner'
 
   useEffect(() => {
+    if (hidden) return undefined
     let live = true
     let url = null
     const stop = new AbortController()
@@ -68,7 +76,7 @@ function LiveView({ session, onChanged, fill, stageRef, onShortcut }) {
     }
     void loop()
     return () => { live = false; stop.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [session.id])
+  }, [session.id, hidden])
 
   // Filling the stage (full screen), the page is laid out at the panel's size, as in a browser pane, instead of
   // a desktop-sized page shrunk to fit.
@@ -263,14 +271,7 @@ function ClosedNotice({ onChanged }) {
 
 /** The session's tabs, read while it is on screen; the live view shows the chosen one. */
 function useTabs(id) {
-  const [tabs, setTabs] = useState([])
-  const read = useCallback(async () => {
-    try { setTabs((await call('tabs', { id })).tabs) } catch { setTabs([]) }
-  }, [id])
-  useEffect(() => {
-    void read()
-    const timer = setInterval(read, STATE_EVERY_MS)
-    return () => clearInterval(timer)
-  }, [read])
-  return [tabs, read]
+  const read = useCallback(async signal => (await call('tabs', { id }, signal)).tabs, [id])
+  const { data, reload } = usePagePoll(read, STATE_EVERY_MS)
+  return [data || [], reload]
 }

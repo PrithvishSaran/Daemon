@@ -6,7 +6,7 @@ import { resolvePaths } from '@daemon/contract'
 import { KernelClient, withReadOnly } from '@daemon/core'
 import { type RunningKernel, startKernel } from '@daemon/kernel'
 import { afterEach, describe, expect, it } from 'vitest'
-import { contextBlock } from '../src/blocks.ts'
+import { contextBlock, recallBlock } from '../src/blocks.ts'
 import { recall } from '../src/recall.ts'
 import { memoryTools } from '../src/tools.ts'
 import { runTool } from './tool-output.ts'
@@ -51,6 +51,18 @@ async function setup() {
 }
 
 describe('memory Level 0', () => {
+  it('deduplicates repeated quotes and budgets the final markup and citation IDs', async () => {
+    const { kernel, owner, search } = await setup()
+    for (let seq = 1; seq <= 3; seq++) {
+      kernel.memory.captureApp(owner, { sessionId: 'chat', seq, role: seq === 3 ? 'agent' : 'person', text: 'bluebell lane' })
+    }
+    const { items } = search('bluebell')
+    expect(items.map(i => i.role).sort()).toEqual(['agent', 'person'])
+    const now = new Date()
+    const first = recallBlock(items.slice(0, 1), 'owner', now, true)
+    expect(recallBlock(items, 'owner', now, true, first.length)).toBe(first)
+  })
+
   it('"remember I prefer PowerShell" is pinned at intake and appears in the next session\'s pinned block, with no model involved', async () => {
     const { adapter, q, block } = await setup()
     adapter.receive({ from: 'eli', text: 'Thanks. Remember I prefer PowerShell.' })

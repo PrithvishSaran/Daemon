@@ -24,12 +24,14 @@ describe('context keeper in the worker child', () => {
   it('asks for a flush on each compaction and, at the reset count, to finish the task and hand off', async () => {
     const { observe, injected, calls, settle } = rig()
     observe({ id: 's1' }, { type: 'assistant/message' })
-    observe({ id: 's1' }, { type: 'compaction/end' })
+    observe({ id: 's1' }, { type: 'compaction/start' })
+    observe({ id: 's1' }, { type: 'compaction/end', data: { error: 'cancelled' } })
+    observe({ id: 'child', header: { origin: 'subagent' } }, { type: 'compaction/end' })
     await settle()
     expect(calls).toEqual([])
-    observe({ id: 's1' }, { type: 'compaction/start' })
+    observe({ id: 's1' }, { type: 'compaction/end' })
     await settle()
-    observe({ id: 's1' }, { type: 'compaction/start' })
+    observe({ id: 's1' }, { type: 'compaction/end' })
     await settle()
     expect(calls).toEqual(['compacted', 'compacted'])
     expect(injected.map(i => i.text)).toEqual([FLUSH_TEXT, `${FLUSH_TEXT}\n\n${RESET_TEXT}`])
@@ -38,8 +40,8 @@ describe('context keeper in the worker child', () => {
 
   it('still asks for the flush when the kernel is unreachable; a session with no live agent is skipped', async () => {
     const { observe, injected, settle } = rig(false)
-    observe({ id: 's1' }, { type: 'compaction/start' })
-    observe({ id: 'gone' }, { type: 'compaction/start' })
+    observe({ id: 's1' }, { type: 'compaction/end' })
+    observe({ id: 'gone' }, { type: 'compaction/end' })
     await settle()
     expect(injected).toEqual([{ session: 's1', text: FLUSH_TEXT, source: expect.any(Object) }])
   })

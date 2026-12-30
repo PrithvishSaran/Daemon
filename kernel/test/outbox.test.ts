@@ -8,6 +8,7 @@ import { Identity } from '../src/gateway/identity.ts'
 import { Intake } from '../src/gateway/intake.ts'
 import { Outbox, OutboxRefused, withoutLocalLinks, wordCount } from '../src/gateway/outbox.ts'
 import { OutboxSender } from '../src/gateway/sender.ts'
+import { Memory } from '../src/memory/memory.ts'
 import { Ledger } from '../src/ledger.ts'
 import { tempHome } from './helpers.ts'
 
@@ -37,6 +38,31 @@ const draft = (purpose: 'ack' | 'answer' | 'result', key: string, text = `${purp
   ({ threadId: 'fake:eli', purpose, text, idempotencyKey: key })
 
 describe('outbox', () => {
+  it('captures late replies once across restart, leaving the old capture prefix forgotten', () => {
+    const { db, outbox } = setup()
+    try {
+      new Identity(db, new Ledger(db)).linkOwnerAccounts(['fake:eli'], 'test')
+      const envelope = String(db.prepare('SELECT envelope_id FROM envelopes').get()!.envelope_id)
+      const queue = (name: string) => outbox.enqueue({ ...draft('answer', name, name), replyToEnvelopeId: envelope }, POLICY, false).itemId
+      const deliver = (id: string) => {
+        outbox.markSending(id)
+        outbox.markSent(id, id)
+      }
+      const late = queue('late')
+      deliver(queue('forgotten'))
+      db.exec("INSERT INTO capture_cursors VALUES ('kernel:outbox', 2, '2026-01-01')")
+      deliver(queue('backlog'))
+      const memory = () => new Memory(db, new Ledger(db))
+      expect(memory().captureDelivered()).toBe(1)
+      deliver(queue('newer'))
+      expect(memory().captureDelivered()).toBe(1)
+      deliver(late)
+      expect(memory().captureDelivered()).toBe(1)
+      expect(memory().captureDelivered()).toBe(0)
+      expect(db.prepare('SELECT text FROM mem_messages ORDER BY rowid').all().map(r => r.text)).toEqual(['backlog', 'newer', 'late'])
+    } finally { db.close() }
+  })
+
   it('ack, result, ack with a failing first send: order stays ack → result; the second ack is refused', async () => {
     const { outbox, adapter, sender, advance } = setup()
     outbox.enqueue(draft('ack', 'ack:t1'), POLICY, false)

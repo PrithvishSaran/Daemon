@@ -101,6 +101,8 @@ export class Sessions {
   private readonly deps: SessionsDeps
   private readonly byKey = new Map<string, Session>()
   private readonly opening = new Map<string, Promise<Session>>()
+  /** Slots already admitted but still launching. */
+  private readonly reserved = new Set<string>()
   private readonly logins = new Map<string, LoginRequest>()
   private readonly loginWaiters = new Set<() => void>()
   private launch: Promise<LaunchPlan> | null = null
@@ -183,13 +185,17 @@ export class Sessions {
     }
     const pending = this.opening.get(key)
     if (pending) return pending
-    const starting = this.start(key, request).finally(() => this.opening.delete(key))
+    const starting = this.start(key, request).finally(async () => {
+      this.reserved.delete(key)
+      this.opening.delete(key)
+      if (profile === undefined) await this.stopUnusedBrowser()
+    })
     this.opening.set(key, starting)
     return starting
   }
 
   private async start(key: string, request: OpenRequest): Promise<Session> {
-    await this.admit()
+    await this.admit(key)
     const plan = await this.plan()
     const { caller, profile } = request
     const reach: Reach = caller.kind === 'owner' ? { kind: 'open' } : { kind: 'limited', hosts: this.deps.settings.workerHosts }
@@ -207,14 +213,23 @@ export class Sessions {
     }
     const id = randomBytes(6).toString('hex')
     const outputDir = join(this.deps.paths.outputDir, id)
-    mkdirSync(outputDir, { recursive: true })
-    const bridge = await PlaywrightBridge.open(async () => context, outputDir)
+    let bridge: PlaywrightBridge
+    try {
+      mkdirSync(outputDir, { recursive: true })
+      bridge = await PlaywrightBridge.open(async () => context, outputDir)
+    } catch (error) {
+      await context.close().catch(() => {})
+      await proxy.close().catch(() => {})
+      rmSync(outputDir, { recursive: true, force: true })
+      throw error
+    }
     const session: Session = {
       id, scope: profile === undefined ? caller.scope : 'profile', name: profile ?? request.name, profile: profile ?? null,
       openedAt: Date.now(), lastUsed: Date.now(), chat: request.chat ?? null, agentAt: 0,
       context, bridge, view: new LiveView(context), wheel: request.wheel ?? 'agent', queue: Promise.resolve(),
     }
     this.byKey.set(key, session)
+    this.reserved.delete(key)
     context.once('close', () => void this.forget(key, session, proxy, outputDir))
     this.closers.set(session.id, async () => {
       await bridge.close()
@@ -243,6 +258,11 @@ export class Sessions {
     rmSync(outputDir, { recursive: true, force: true })
     this.deps.audit('session-closed', { session: key, id: session.id })
     if (session.profile === DESK_PROFILE) await this.deps.desk?.stop()
+    await this.stopUnusedBrowser()
+  }
+
+  private async stopUnusedBrowser(): Promise<void> {
+    if ([...this.opening.keys()].some(key => !key.startsWith('profile/'))) return
     if (![...this.byKey.values()].some(open => open.profile === null)) await this.stopShared()
   }
 
@@ -260,15 +280,18 @@ export class Sessions {
     const { chromium } = await import('playwright-core')
     const options = this.launchOptions(plan)
     if (this.deps.settings.lean) options.args = [...options.args.filter(arg => !arg.startsWith('--renderer-process-limit')), ...LEAN_ARGS]
-    this.shared ??= chromium.launch(options).then((browser) => {
-      browser.once('disconnected', () => {
-        this.shared = null
+    if (!this.shared) {
+      const launching = chromium.launch(options).then((browser) => {
+        browser.once('disconnected', () => {
+          if (this.shared === launching) this.shared = null
+        })
+        return browser
+      }).catch((error: unknown) => {
+        if (this.shared === launching) this.shared = null
+        throw error
       })
-      return browser
-    }).catch((error: unknown) => {
-      this.shared = null
-      throw error
-    })
+      this.shared = launching
+    }
     const browser = await this.shared
     return browser.newContext({ viewport: VIEWPORT, proxy: { server: `http://127.0.0.1:${proxy.port}`, bypass: '<-loopback>' } })
   }
@@ -298,18 +321,24 @@ export class Sessions {
   }
 
   /** Makes sure one more session fits, closing a long-unused one if that is what it takes. */
-  private async admit(): Promise<void> {
+  private async admit(key: string): Promise<void> {
     const { maxSessions, minFreeMb } = this.deps.settings
-    const fits = (reading: MachineReading) => this.byKey.size < maxSessions && reading.memory.availableMb - SESSION_COST_MB >= minFreeMb
+    // Reserve in the same synchronous turn as the capacity check.
+    const reserve = (reading: MachineReading) => {
+      if (this.byKey.size + this.reserved.size >= maxSessions ||
+        reading.memory.availableMb - (1 + this.reserved.size) * SESSION_COST_MB < minFreeMb) return false
+      this.reserved.add(key)
+      return true
+    }
     let reading = await this.deps.read()
-    if (fits(reading)) return
+    if (reserve(reading)) return
     const idle = [...this.byKey.values()].filter(s => s.wheel === 'agent' && Date.now() - s.lastUsed >= EVICT_AFTER_MS).sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (idle) {
       await this.close(idle.id)
       reading = await this.deps.read()
-      if (fits(reading)) return
+      if (reserve(reading)) return
     }
-    throw new BrowserRefused(`There is no room for another browser session right now (${this.byKey.size} open, limit ${maxSessions}). Machine: ${summary(reading)} Close a session with browser_session_close, or tell the owner this machine is too busy.`)
+    throw new BrowserRefused(`There is no room for another browser session right now (${this.byKey.size} open, ${this.reserved.size} starting, limit ${maxSessions}). Machine: ${summary(reading)} Close a session with browser_session_close, or tell the owner this machine is too busy.`)
   }
 
   /** Runs one tool call on the session, after any call already running on it. */

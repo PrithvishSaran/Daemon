@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { join } from 'node:path'
 import { isHoldout } from '@daemon/contract'
 import { describe, expect, it } from 'vitest'
+import { fileCheck } from '../../relay/test/fixtures/shell-checks.ts'
 import { boot, cleanups, until } from '../../relay/test/harness.ts'
 import { freeze, type Replay, runArm } from '../src/replay.ts'
 
@@ -22,7 +23,7 @@ function frozenRepo(dir: string): { repoPath: string, baseCommit: string } {
   return { repoPath, baseCommit: git(['rev-parse', 'HEAD'], src) }
 }
 
-const ANSWER_CHECK = (expect: string) => [{ id: 'answer', command: 'Get-Content answer.txt', expectExit: 0, expectOutput: expect, timeoutSeconds: 60 }]
+const ANSWER_CHECK = (expect: string) => [{ id: 'answer', command: process.platform === 'win32' ? 'Get-Content answer.txt' : 'cat answer.txt', expectExit: 0, expectOutput: expect, timeoutSeconds: 60 }]
 const SKILL = { name: 'the-answer', description: 'What to write in answer.txt.', body: 'Write the answer file with ANSWER=42 as its only content.' }
 
 /** Every memory, baton and Ticket table, and the library folder: what a replay must never touch. */
@@ -39,22 +40,43 @@ describe('replay arms', () => {
     const { client, read, paths, hands } = await boot()
     const dir = mkdtempSync(join(paths.dshHome, 'replay-src-'))
     const { repoPath, baseCommit } = frozenRepo(dir)
-    const replay: Replay = { replayId: 'r1', request: 'Write the answer to answer.txt. [own:7]', repoPath, baseCommit, checks: ANSWER_CHECK('42') }
+    const replay: Replay = { site: 'demo', taskClass: 'campaign', replayId: 'r1', request: 'Write the answer to answer.txt. [own:7] [check-scope]', repoPath, baseCommit, checks: ANSWER_CHECK('42') }
     const before = fingerprint(read, paths.osHome)
     const spendBefore = read<{ n: number }>('SELECT COUNT(*) AS n FROM spend')[0]!.n
     const deps = { kernel: client, hands, broker: (await brokerOf(client)), endpoints: await client.call('hands.endpoints', {}) }
 
-    const withSkill = await runArm(deps, replay, SKILL, { effort: 'medium', minutes: 1 })
+    const withSkill = await runArm(deps, replay, SKILL, { effort: 'medium', minutes: 1, model: 'gpt-6.1-sol' })
     expect(withSkill).toMatchObject({ passed: true, checks: [{ id: 'answer', exitCode: 0, met: true }] })
-    const without = await runArm(deps, replay, null, { effort: 'medium', minutes: 1 })
+    const without = await runArm(deps, replay, null, { effort: 'medium', minutes: 1, model: 'gpt-6.1-sol' })
     expect(without).toMatchObject({ passed: false, checks: [{ id: 'answer', met: false, output: expect.stringContaining('7') }] })
 
+    await expect(runArm(deps, { ...replay, request: '[interrupt]' }, null, { effort: 'medium', minutes: 1, model: 'gpt-6.1-sol' }))
+      .rejects.toThrow('Replay interrupted: cancelled')
     expect(fingerprint(read, paths.osHome)).toBe(before)
     expect(readdirSync(hands.ticketsDir)).toEqual([])
     expect(readdirSync(hands.homesDir)).toEqual([])
     // Each arm's model request was metered to the learner, with no Ticket.
-    expect(read<{ role: string, ticket_id: string | null }>('SELECT role, ticket_id FROM spend').slice(spendBefore)).toEqual([{ role: 'learner', ticket_id: null }, { role: 'learner', ticket_id: null }])
+    expect(read('SELECT role, ticket_id, model FROM spend').slice(spendBefore)).toEqual(Array(2).fill({ role: 'learner', ticket_id: null, model: 'gpt-6.1-sol' }))
   }, 60_000)
+
+  it('freezes the task baseline of an existing repo, even with earlier history', async () => {
+    const { client, hands, paths } = await boot()
+    const work = join(hands.ticketsDir, 'demo', 'work')
+    mkdirSync(work, { recursive: true })
+    git(['init', '--quiet'], work)
+    for (const msg of ['unrelated history', 'start', 'solution']) {
+      git(['commit', '--quiet', '--allow-empty', '-m', msg], work)
+      if (msg === 'start') git(['update-ref', 'refs/daemon/base', 'HEAD'], work)
+    }
+    let base = ''
+    const kernel = { call: async (_: string, args: { baseCommit: string }) => {
+      base = args.baseCommit
+      return { replayId: 'demo' }
+    } } as unknown as typeof client
+    const { policy } = await client.call('policy.current', {})
+    await freeze({ kernel, hands }, join(paths.osHome, 'learn'), { ticketId: 'demo', title: 'test', request: 'test', taskClass: 'campaign', checks: [] }, policy.learner)
+    expect(base).toBe(git(['rev-parse', 'HEAD~1'], work))
+  })
 
   it('a finished campaign becomes a replay source; freeze keeps a bare clone of its first commit, held out by hash', async () => {
     const { client, relay, request, read, stage, paths, hands } = await boot()
@@ -65,7 +87,7 @@ describe('replay arms', () => {
     await relay.stop()
 
     const { sources } = await client.call('learner.replaySources', { max: 5 })
-    expect(sources).toEqual([expect.objectContaining({ ticketId, taskClass: 'campaign', checks: [expect.objectContaining({ id: 'files', command: 'Test-Path t1.txt', expectOutput: 'True' })] })])
+    expect(sources).toEqual([expect.objectContaining({ ticketId, taskClass: 'campaign', checks: [expect.objectContaining({ id: 'files', command: fileCheck('t1.txt'), expectOutput: 'True' })] })])
     expect(sources[0]!.request).toContain('Done when: It is done')
     const { policy } = await client.call('policy.current', {})
     const learnDir = join(paths.osHome, 'learn')

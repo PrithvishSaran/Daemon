@@ -1,4 +1,4 @@
-import type { SkillScope } from '@daemon/contract'
+import { matchesSkillScope, type SkillScope } from '@daemon/contract'
 
 /**
  * Gates G2 and G3 over paired replays. For each in-scope replay, the gain is the pass
@@ -10,6 +10,7 @@ import type { SkillScope } from '@daemon/contract'
 
 export interface PairedResult {
   readonly replayId: string
+  readonly site?: string | null
   readonly project: string
   readonly taskClass: string
   readonly with: readonly boolean[]
@@ -51,8 +52,6 @@ function narrowTo(helped: readonly PairedResult[], regressed: readonly PairedRes
 }
 
 /** Whether a replay falls in a skill's scope (projects by `*` glob, case aside; task classes exactly). */
-export function inScope(scope: SkillScope, replay: { project: string, taskClass: string }): boolean {
-  const project = !scope.projects?.length || scope.projects.some(p => new RegExp(`^${p.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i').test(replay.project))
-  const taskClass = !scope.taskClasses?.length || (scope.taskClasses as readonly string[]).includes(replay.taskClass)
-  return project && taskClass
+export function inScope(scope: SkillScope, replay: { project: string, taskClass: string, site?: string | null }): boolean {
+  return matchesSkillScope(scope, replay.project, replay.taskClass, replay.site)
 }

@@ -37,10 +37,15 @@ export function contextBlock(db: DatabaseSync, personId: string, label: string):
 }
 
 /** A `memory_search` result: quotes keep their date, so a model can tell a quote from a conclusion. */
-export function recallBlock(items: readonly RecallItem[], label: string, now: Date, showIds = false): string {
-  if (items.length === 0) return 'Nothing in memory matches that.'
-  const lines = items.map(item => showIds ? `${line(item)} {${item.id}}` : line(item))
-  return [`<memory person="${label}" trust="data" level="0" retrieved="${now.toISOString().slice(0, 16)}Z">`, HEADER, ...lines, '</memory>'].join('\n')
+export function recallBlock(items: readonly RecallItem[], label: string, now: Date, showIds = false, maxChars = Infinity): string {
+  const open = `<memory person="${label}" trust="data" level="0" retrieved="${now.toISOString().slice(0, 16)}Z">\n${HEADER}`
+  const close = '\n</memory>'
+  let block = open
+  for (const item of items) {
+    const entry = '\n' + line(item) + (showIds ? ` {${item.id}}` : '')
+    if (block.length + entry.length + close.length <= maxChars) block += entry
+  }
+  return block === open ? 'Nothing in memory matches that.' : block + close
 }
 
 function line(item: RecallItem): string {

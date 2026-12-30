@@ -31,15 +31,31 @@ const STOP_WORDS = new Set(('a an and are as at be but by can could did do does 
   + 'me my no not of on or our she so that the their them then there they this to was we were what when where which who why will with '
   + 'would you your about again any just like know tell remember said say').split(' '))
 
-/** Up to 8 query terms, rarest first (inverse document frequency over the Person's memory). */
+function tokenise(query: string): string[] {
+  return [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2 && !STOP_WORDS.has(w)))]
+}
+
+/** Rank by rarity across all three sources, including summary-only hits.
+ * Bound synchronous SQLite work on pasted text and keep both ends of the question. */
 export function queryTerms(db: DatabaseSync, query: string, personIds: readonly string[]): string[] {
-  const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2 && !STOP_WORDS.has(w)))]
-  const persons = placeholders(personIds)
-  const docs = (table: 'mem_messages' | 'mem_facts', term: string) => Number((db.prepare(`
-    SELECT COUNT(*) AS n FROM ${table}_fts JOIN ${table} t ON t.rowid = ${table}_fts.rowid WHERE ${table}_fts MATCH ? AND t.person_id IN (${persons})
-  `).get(`"${term}"`, ...personIds) as { n: number }).n)
-  return words
-    .map(term => ({ term, df: docs('mem_messages', term) + docs('mem_facts', term) }))
+  return rankTerms(db, tokenise(query), personIds)
+}
+
+function rankTerms(db: DatabaseSync, words: string[], personIds: readonly string[]): string[] {
+  const candidates = words.length > 64 ? [...words.slice(0, 32), ...words.slice(-32)] : words
+  const count = db.prepare(`
+    WITH people AS (SELECT value AS id FROM json_each(:ids))
+    SELECT
+      (SELECT COUNT(*) FROM mem_messages_fts JOIN mem_messages m ON m.rowid = mem_messages_fts.rowid
+        WHERE mem_messages_fts MATCH :term AND m.person_id IN (SELECT id FROM people)) +
+      (SELECT COUNT(*) FROM mem_facts_fts JOIN mem_facts f ON f.rowid = mem_facts_fts.rowid
+        WHERE mem_facts_fts MATCH :term AND f.status = 'active' AND f.person_id IN (SELECT id FROM people)) +
+      (SELECT COUNT(*) FROM mem_episodes_fts JOIN mem_episodes e ON e.rowid = mem_episodes_fts.rowid
+        WHERE mem_episodes_fts MATCH :term AND EXISTS (SELECT 1 FROM json_each(e.person_ids) WHERE value IN (SELECT id FROM people))) AS n
+  `)
+  const ids = JSON.stringify(personIds)
+  return candidates
+    .map(term => ({ term, df: Number(count.get({ ids, term: `"${term}"` })!.n) }))
     .filter(t => t.df > 0)
     .sort((a, b) => a.df - b.df)
     .slice(0, MAX_TERMS)
@@ -51,7 +67,8 @@ export function recall(db: DatabaseSync, input: { personIds: readonly string[], 
   const trusted = db.prepare(`SELECT person_id FROM persons WHERE class IN ('owner', 'trusted') AND person_id IN (${placeholders(personIds)})`)
     .all(...personIds).map(r => String(r.person_id))
   if (trusted.length === 0) return { items: [], dropped: [] }
-  const terms = queryTerms(db, input.query, trusted)
+  const words = tokenise(input.query)
+  const terms = words.length <= MAX_TERMS ? words : rankTerms(db, words, trusted)
   if (terms.length === 0) return { items: [], dropped: [] }
   const match = terms.map(t => `"${t}"`).join(' OR ')
   const persons = placeholders(trusted)
@@ -95,10 +112,15 @@ export function recall(db: DatabaseSync, input: { personIds: readonly string[], 
   // Assemble by priority, whole items only: pinned → facts → episodes → messages.
   scored.sort((a, b) => GROUP_ORDER[a.kind] - GROUP_ORDER[b.kind] || b.score - a.score)
   const items: RecallItem[] = []
+  const seen = new Set<string>()
   let chars = 0
   for (const item of scored) {
     const cost = item.text.length + 40
     if (chars + cost > input.maxChars) continue
+    // Keep the highest-priority copy, while preserving who said a quote.
+    const key = (item.role === 'agent' ? 'agent:' : 'owner:') + item.text.trim().replace(/\s+/g, ' ')
+    if (seen.has(key)) continue
+    seen.add(key)
     chars += cost
     items.push(item)
   }

@@ -128,7 +128,7 @@ describe('Consolidate in the kernel', () => {
   })
 
   it('opens one run a night after consolidateAt; the work list holds staged candidates with their non-held-out, in-scope replays', () => {
-    const { consolidate, stage, replay } = setup()
+    const { consolidate, stage, replay, record } = setup()
     replay('r1', 'web')
     replay('r22', 'web')
     replay('r333', 'web', 1)
@@ -140,6 +140,11 @@ describe('Consolidate in the kernel', () => {
     const work = consolidate.claim()!
     expect(work).toMatchObject({ seeds: 3, candidates: [{ candidateId: candidate, skill: 'the-answer', withSkill: { name: 'the-answer', body: 'ANSWER=42 for the-answer' }, withoutSkill: null }] })
     expect(work.candidates[0]!.replays.map(x => x.replayId)).toEqual(['r1', 'r22'])
+    record(candidate, 'r1', 'with', [T, F])
+    record(candidate, 'r22', 'without', [T])
+    expect(consolidate.work(work.runId).candidates[0]!.replays.map(x => x.runs)).toEqual([
+      { with: 2, without: 0 }, { with: 0, without: 1 },
+    ])
     expect(consolidate.claim()).toBeNull()
   })
 

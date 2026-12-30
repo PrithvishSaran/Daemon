@@ -1,11 +1,13 @@
 import { join } from 'node:path'
 import { ModelBroker } from '@daemon/broker'
 import { codexGrant } from '@daemon/broker/grant'
-import { handsPaths, resolvePaths, resolveRoute } from '@daemon/contract'
+import { handsPaths, resolvePaths } from '@daemon/contract'
 import { KernelClient, readCurrentPolicy, withReadOnly } from '@daemon/core'
 import { memoryRunner } from '@daemon/desk/memory-runner'
 import type { DshSeams } from '@daemon/desk/dsh-seams'
 import type { Context } from '@deepseek-ai/cordis'
+import { handsRoute } from '@daemon/relay/acp'
+import { SkillLoads } from './origin.ts'
 import { CaptureRunner } from './capture.ts'
 import { ConsolidateRunner } from './consolidate.ts'
 import { EvolveRunner } from './evolve.ts'
@@ -51,7 +53,7 @@ export function apply(ctx: Context): void {
         await broker.start()
         const replay = { kernel, hands: handsPaths(paths.handsRoot), broker, endpoints: await kernel.call('hands.endpoints', {}) }
         kernel.onReconnect(async () => { Object.assign(replay.endpoints, await kernel.call('hands.endpoints', {})) })
-        const workerModel = () => resolveRoute(withReadOnly(paths.dbPath, readCurrentPolicy).policy, 'worker').model
+        const workerModel = () => handsRoute(withReadOnly(paths.dbPath, readCurrentPolicy).policy, 'worker').model
         const nights = new ConsolidateRunner({ replay, learnDir: join(paths.osHome, 'learn'), policy: learner, model: workerModel })
         evolve = new EvolveRunner({
           replay, runner: memoryRunner(dsh, paths), learner, model: workerModel,
@@ -64,18 +66,17 @@ export function apply(ctx: Context): void {
           // Evolve's round opens only after the night's Consolidate is done, so the two never overlap.
           void nights.tick().then(() => search.tick()).catch(failed)
         }, TICK_MS)
-        // The host's own sessions (Desk, Router): a `skill` call is a load.
+        const trackers = new WeakMap<object, SkillLoads>()
         dispose = (ctx as unknown as SessionEvents).on('session/event', (session, event) => {
-          if (event.type !== 'tool/call') return
-          const data = event.data as { name?: string, arguments?: string }
-          if (data.name !== 'skill') return
-          let skill: unknown
-          try {
-            skill = (JSON.parse(data.arguments ?? '{}') as { name?: unknown }).name
-          } catch {
-            return
+          if (event.type !== 'tool/call' && event.type !== 'tool/result') return
+          let tracker = trackers.get(session)
+          if (!tracker) {
+            if (event.type !== 'tool/call' || (event.data as { name?: string }).name !== 'skill') return
+            tracker = new SkillLoads()
+            trackers.set(session, tracker)
           }
-          if (typeof skill === 'string') void kernel.call('learner.skillLoads', { sessionId: session.id, skills: [skill] }).catch(() => {})
+          const skill = tracker.observe(event)
+          if (skill) void kernel.call('learner.skillLoads', { sessionId: session.id, skills: [skill] }).catch(failed)
         })
         return
       } catch {

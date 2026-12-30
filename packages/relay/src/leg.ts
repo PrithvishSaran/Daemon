@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { type TicketView, resultBranch, workBaseExpr } from '@daemon/contract'
 import { KernelError, withReadOnly } from '@daemon/core'
-import { type AcpDeps, type AcpSession, openAcp } from './acp.ts'
+import { type AcpDeps, type AcpSession, handsRoute, openAcp } from './acp.ts'
 import { CONTINUE_PROMPT, campaignPrompt, ritualPrompt } from './ritual.ts'
 import { type Activity, isStalled } from './watchdog.ts'
 import { withHands } from './hands.ts'
@@ -58,7 +58,7 @@ export async function runLeg(deps: LegDeps, ticketId: string, signal: AbortSigna
     if (!place.remote) await deps.kernel.call('tickets.placeSent', { ticketId })
     const brief = await deps.kernel.call('brief.for', { ticketId, session: `leg-${number}`, role: 'worker' })
     acp = await openAcp(deps, {
-      ticketId, session: `leg-${number}`, cwd: work, bearer, role: campaign ? 'campaign' : 'worker', brokerRole: 'worker', effort: policy.tickets.workerEffort,
+      ticketId, session: `leg-${number}`, cwd: work, bearer, role: campaign ? 'campaign' : 'worker', brokerRole: 'worker', ...handsRoute(policy, 'worker'),
       taskClass: ticket.class, ...brief.site === null ? {} : { site: brief.site }, place,
     })
     const minutes = campaign ? policy.tickets.legMinutes : ticket.minutes ?? 60

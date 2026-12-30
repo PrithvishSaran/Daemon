@@ -141,17 +141,8 @@ function pct(n) {
 
 /** One `/api/daemon/<path>` read, repeated every `ms` while the page is open; `reload` after an action. */
 function usePoll(path, ms) {
-  const [data, setData] = useState(null)
-  const [error, setError] = useState('')
-  const reload = useCallback(async () => {
-    try { setData(await api(path)); setError('') } catch (err) { setError(err.message) }
-  }, [path])
-  useEffect(() => {
-    void reload()
-    const timer = setInterval(reload, ms)
-    return () => clearInterval(timer)
-  }, [reload, ms])
-  return { data, error, reload }
+  const read = useCallback(signal => api(path, { signal }), [path])
+  return usePagePoll(read, ms)
 }
 
 /** Re-renders every `ms`, so "2 min ago" words stay true. */

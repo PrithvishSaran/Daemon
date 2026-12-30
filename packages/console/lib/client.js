@@ -11,6 +11,61 @@ window.__ModuleLoader__.load({
     var exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
 
+    // ---- client/poll.js
+    // Shared by both client bundles. A manual refresh supersedes a pending read.
+    // Timer ticks skip busy pages and hidden tabs never keep polling the server.
+    function pagePoll(read, apply, fail) {
+      let active = false
+      let request = null
+      const cancel = () => {
+        request?.abort()
+        request = null
+      }
+      const reload = async () => {
+        if (!active) return
+        cancel()
+        const current = new AbortController()
+        request = current
+        try {
+          const value = await read(AbortSignal.any([current.signal, AbortSignal.timeout(10000)]))
+          if (request === current) apply(value)
+        } catch (err) {
+          if (request === current) fail(err.message)
+        } finally {
+          if (request === current) request = null
+        }
+      }
+      const tick = () => {
+        if (document.hidden) cancel()
+        else if (!request) void reload()
+      }
+      const start = ms => {
+        active = true
+        tick()
+        const timer = ms ? setInterval(tick, ms) : null
+        document.addEventListener('visibilitychange', tick)
+        return () => {
+          active = false
+          cancel()
+          clearInterval(timer)
+          document.removeEventListener('visibilitychange', tick)
+        }
+      }
+      return { start, reload, cancel }
+    }
+
+    function usePagePoll(read, ms) {
+      const [data, setData] = useState(null)
+      const [error, setError] = useState('')
+      const poll = useMemo(() => pagePoll(read, value => {
+        setData(value)
+        setError('')
+      }, setError), [read])
+      useEffect(() => poll.start(ms), [poll, ms])
+      const replace = useCallback(value => { poll.cancel(); setData(value) }, [poll])
+      return { data, error, setError, replace, reload: poll.reload }
+    }
+
     // ---- client/base.js
     // Shared by every page: React and dsh's primitives, the /api/daemon client, time and number words,
     // the polling hook, and the page frame (header, panels, stat strip, rows, skeletons) with its CSS.
@@ -155,17 +210,8 @@ window.__ModuleLoader__.load({
 
     /** One `/api/daemon/<path>` read, repeated every `ms` while the page is open; `reload` after an action. */
     function usePoll(path, ms) {
-      const [data, setData] = useState(null)
-      const [error, setError] = useState('')
-      const reload = useCallback(async () => {
-        try { setData(await api(path)); setError('') } catch (err) { setError(err.message) }
-      }, [path])
-      useEffect(() => {
-        void reload()
-        const timer = setInterval(reload, ms)
-        return () => clearInterval(timer)
-      }, [reload, ms])
-      return { data, error, reload }
+      const read = useCallback(signal => api(path, { signal }), [path])
+      return usePagePoll(read, ms)
     }
 
     /** Re-renders every `ms`, so "2 min ago" words stay true. */
@@ -497,19 +543,9 @@ window.__ModuleLoader__.load({
     }
 
     function Platforms() {
-      const [view, setView] = useState(null)
       const [open, setOpen] = useState(null)
       const [note, setNote] = useState('')
-      const [error, setError] = useState('')
-      const load = useCallback(async () => {
-        try { setView(await api('platforms')); setError('') } catch (err) { setError(err.message) }
-      }, [])
-      useEffect(() => {
-        void load()
-        if (open) return undefined
-        const timer = setInterval(load, 5000)
-        return () => clearInterval(timer)
-      }, [load, open])
+      const { data: view, error, reload: load } = usePoll('platforms', open ? 0 : 5000)
 
       return h(React.Fragment, null,
         h('h3', null, 'Chat platforms'),
@@ -540,17 +576,7 @@ window.__ModuleLoader__.load({
      * offers. Offering a folder is typed on that machine (the server cannot widen its own reach).
      */
     function Machines() {
-      const [view, setView] = useState(null)
-      const [error, setError] = useState('')
-      useEffect(() => {
-        let live = true
-        const load = async () => {
-          try { const v = await api('machines'); if (live) { setView(v); setError('') } } catch (err) { if (live) setError(err.message) }
-        }
-        void load()
-        const timer = setInterval(load, 10000)
-        return () => { live = false; clearInterval(timer) }
-      }, [])
+      const { data: view, error } = usePoll('machines', 10000)
       const access = f => f.access === 'write' ? 'read and write: work can change it directly, or on a copy' : 'read-only: work runs on a copy there'
       return h(React.Fragment, null,
         h('h3', null, 'Machines and folders'),

@@ -40,7 +40,9 @@ export interface ForgetPlan {
 }
 
 const CARD_LINES = 15
-const OUTBOX_CURSOR = 'kernel:outbox'
+const RECEIPT_CURSOR = 'kernel:receipts'
+const LEGACY_CURSOR = 'kernel:outbox'
+const CUTOVER = 'kernel:outbox-cutover'
 const LAST_ROWID = 'memory_last_rowid'
 /** Replies to the owner's messages; alerts, pairing notes and digests are not conversation. */
 const CAPTURED_PURPOSES = new Set(['answer', 'result', 'ack', 'question'])
@@ -52,10 +54,23 @@ export class Memory {
   private readonly ledger: Ledger
   private readonly now: () => Date
 
+  private readonly legacySeq: number
+  private readonly cutover: number
+
   constructor(db: DatabaseSync, ledger: Ledger, now: () => Date = () => new Date()) {
     this.db = db
     this.ledger = ledger
     this.now = now
+    // Older installs tracked enqueue order. Record the receipt boundary before
+    // the gateway starts, so upgrading never imports previously forgotten replies.
+    this.legacySeq = Number(db.prepare('SELECT sent FROM capture_cursors WHERE session_id = ?').get(LEGACY_CURSOR)?.sent ?? 0)
+    if (this.legacySeq > 0) {
+      db.prepare(`
+        INSERT OR IGNORE INTO capture_cursors (session_id, sent, updated_at)
+        SELECT ?, COALESCE(MAX(rowid), 0), ? FROM delivery_receipts
+      `).run(CUTOVER, now().toISOString())
+    }
+    this.cutover = Number(db.prepare('SELECT sent FROM capture_cursors WHERE session_id = ?').get(CUTOVER)?.sent ?? 0)
   }
 
   /** Captures the owner's own words from one stored message, plus the facts its sentences state. */
@@ -99,30 +114,32 @@ export class Memory {
     })
   }
 
-  /** Captures daemon's delivered replies to the owner, past the outbox cursor (clock tick). */
+  /** Receipts are append-only. A retry in one thread may arrive after newer replies in another. */
   captureDelivered(): number {
+    const cursor = Number(this.db.prepare('SELECT sent FROM capture_cursors WHERE session_id = ?').get(RECEIPT_CURSOR)?.sent ?? 0)
+    const rows = this.db.prepare(`
+      SELECT r.rowid AS receipt, o.item_id, o.purpose, o.thread_id, o.text, r.delivered_at, e.command_name, a.person_id, p.class
+      FROM delivery_receipts r JOIN outbox_items o ON o.item_id = r.item_id
+      LEFT JOIN envelopes e ON e.envelope_id = o.reply_to_envelope_id
+      LEFT JOIN accounts a ON a.account_id = e.account_id LEFT JOIN persons p ON p.person_id = a.person_id
+      WHERE r.rowid > ? AND (r.rowid > ? OR o.seq > ?) ORDER BY r.rowid LIMIT 500
+    `).all(cursor, this.cutover, this.legacySeq)
+    // Skip the old prefix once even if there are no new deliveries. An idle
+    // tick then needs no write transaction. Only the kernel writes this DB.
+    const last = rows.at(-1)
+    const through = last ? Number(last.receipt) : this.cutover
+    if (through <= cursor) return 0
     return transaction(this.db, () => {
-      const cursor = Number(this.db.prepare('SELECT sent FROM capture_cursors WHERE session_id = ?').get(OUTBOX_CURSOR)?.sent ?? 0)
-      const rows = this.db.prepare(`
-        SELECT o.seq, o.item_id, o.purpose, o.thread_id, o.text, r.delivered_at, e.command_name, a.person_id, p.class
-        FROM outbox_items o JOIN delivery_receipts r ON r.item_id = o.item_id
-        LEFT JOIN envelopes e ON e.envelope_id = o.reply_to_envelope_id
-        LEFT JOIN accounts a ON a.account_id = e.account_id LEFT JOIN persons p ON p.person_id = a.person_id
-        WHERE o.seq > ? ORDER BY o.seq LIMIT 500
-      `).all(cursor)
       let captured = 0
       for (const row of rows) {
         // Replies to commands (/pair, /forget, …) are not conversation, just as the commands are not.
         if (row.class !== 'owner' || row.command_name !== null || !CAPTURED_PURPOSES.has(String(row.purpose))) continue
         if (this.insertMessage(String(row.person_id), String(row.thread_id), `outbox:${String(row.item_id)}`, null, String(row.delivered_at), 'agent', String(row.text))) captured++
       }
-      const last = rows.at(-1)
-      if (last) {
-        this.db.prepare(`
-          INSERT INTO capture_cursors (session_id, sent, updated_at) VALUES (?, ?, ?)
-          ON CONFLICT (session_id) DO UPDATE SET sent = excluded.sent, updated_at = excluded.updated_at
-        `).run(OUTBOX_CURSOR, Number(last.seq), this.now().toISOString())
-      }
+      this.db.prepare(`
+        INSERT INTO capture_cursors (session_id, sent, updated_at) VALUES (?, ?, ?)
+        ON CONFLICT (session_id) DO UPDATE SET sent = excluded.sent, updated_at = excluded.updated_at
+      `).run(RECEIPT_CURSOR, through, this.now().toISOString())
       return captured
     })
   }
@@ -224,6 +241,17 @@ export class Memory {
       const deleteFact = this.db.prepare('DELETE FROM mem_facts WHERE id = ? AND person_id = ?')
       for (const id of facts) deleteFact.run(id, personId)
       this.keepRowidsUsed()
+      // A summary can paraphrase a forgotten quote without any lexical overlap.
+      // Deriver ranges refer to message rowids, so resolve them before deletion.
+      if (messages.size) {
+        this.db.prepare(`
+          DELETE FROM mem_episodes WHERE source = 'deriver' AND session_id = ?
+          AND EXISTS (
+            SELECT 1 FROM mem_messages m WHERE m.person_id = ? AND m.rowid BETWEEN from_seq AND to_seq
+              AND m.id IN (SELECT value FROM json_each(?))
+          )
+        `).run(`deriver:${personId}`, personId, JSON.stringify([...messages]))
+      }
       const deleteMessage = this.db.prepare('DELETE FROM mem_messages WHERE id = ? AND person_id = ?')
       for (const id of messages) deleteMessage.run(id, personId)
       // Level 1 leftovers: deriver summaries that mention the terms, and replaced cards citing a deleted fact.

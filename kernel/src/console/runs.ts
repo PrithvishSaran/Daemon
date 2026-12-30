@@ -1,8 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { ConsoleRuns, TicketView } from '@daemon/contract'
-import type { Tickets } from '../tickets/tickets.ts'
+import { type ConsoleRuns, LIVE_STAGES } from '@daemon/contract'
+import type { Tickets, TicketSummary } from '../tickets/tickets.ts'
 
 /**
  * The daemon app's Runs page: every piece of work still running with its worker's own progress
@@ -25,8 +25,8 @@ export interface RunsDeps {
 }
 
 export function consoleRuns(deps: RunsDeps): ConsoleRuns {
-  const all = deps.tickets.list({ limit: 200 })
-  const live = deps.tickets.list({ live: true, limit: 200 })
+  const all = deps.tickets.summaries(200)
+  const live = all.filter(t => LIVE_STAGES.has(t.stage))
   const liveIds = new Set(live.map(t => t.ticketId))
   const titles = new Map(all.map(t => [t.ticketId, t.title]))
   const quiet = QUIET_KINDS.map(() => '?').join(', ')
@@ -45,7 +45,7 @@ export function consoleRuns(deps: RunsDeps): ConsoleRuns {
   }
 }
 
-function run(deps: RunsDeps, t: TicketView): ConsoleRuns['live'][number] {
+function run(deps: RunsDeps, t: TicketSummary): ConsoleRuns['live'][number] {
   const site = deps.siteOf(t.ticketId)
   const leg = deps.db.prepare('SELECT number, started_at, ended_at FROM legs WHERE ticket_id = ? ORDER BY number DESC LIMIT 1').get(t.ticketId)
   const progress = leg === undefined ? [] : deps.db.prepare('SELECT text, at FROM baton_progress WHERE ticket_id = ? AND leg = ? ORDER BY seq DESC LIMIT ?')
@@ -98,6 +98,9 @@ export function eventText(kind: string, subject: string | null, data: Record<str
     case 'learn.capture': return 'Noted a correction for the nightly learner'
     case 'site.online': return `${subject ?? 'A machine'} came online`
     case 'site.offline': return `${subject ?? 'A machine'} went offline`
+    case 'site.lent': return `Lent ${String(data.machine)}:${String(data.name)} from the app`
+    case 'ticket.files-placed': return `The files you sent went into ${work}`
+    case 'files.pruned': return `Removed ${n('removed')} sent file set${n('removed') === 1 ? '' : 's'} older than ${n('days')} days`
     case 'routine.ran': return `Ran a routine${subject === null ? '' : ` (${subject})`}`
     case 'backup.done': return 'Backed itself up'
     case 'backup.verified': return data.result === 'ok' ? 'Checked its latest backup (it opens cleanly)' : `Checked its latest backup: ${String(data.result)}`

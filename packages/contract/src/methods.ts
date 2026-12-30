@@ -7,7 +7,7 @@ import { PanelStateSchema, PanelTraceSchema } from './panel.ts'
 import { ConsoleBoardSchema, ConsoleLearningSchema, ConsoleMachinesSchema, ConsoleRunsSchema } from './console.ts'
 import { PlatformChangeSchema, PlatformsViewSchema } from './platforms.ts'
 import { EpisodeSchema, ORIGIN_CLASSES } from './learner.ts'
-import { EvolveWorkSchema } from './evolve.ts'
+import { EvolveReplaySchema, EvolveWorkSchema } from './evolve.ts'
 import { PolicySchema, ROLES } from './policy.ts'
 import { LegObservationSchema, SiteLayoutSchema, ToolsProbeSchema } from './sites.ts'
 import { CandidateCardSchema, DecisionItemSchema, DecisionResultSchema } from './router.ts'
@@ -20,20 +20,18 @@ const WhereSchema = z.object({
 })
 
 const ArmSkillSchema = z.object({ name: z.string(), description: z.string(), body: z.string() })
-const ReplayCheckSchema = z.object({ id: z.string(), command: z.string(), expectExit: z.number().int(), expectOutput: z.string().optional(), timeoutSeconds: z.number().int() })
 
 /** Consolidate's work list for the host. */
 export const ConsolidateWorkSchema = z.object({
   runId: z.string(), seeds: z.number().int(), effort: z.enum(['low', 'medium', 'high', 'xhigh']), minutes: z.number().int(),
   candidates: z.array(z.object({
     candidateId: z.string(), skill: z.string(), withSkill: ArmSkillSchema, withoutSkill: ArmSkillSchema.nullable(),
-    replays: z.array(z.object({
-      replayId: z.string(), request: z.string(), repoPath: z.string(), baseCommit: z.string(), checks: z.array(ReplayCheckSchema),
+    replays: z.array(EvolveReplaySchema.extend({
       runs: z.object({ with: z.number().int(), without: z.number().int() }),
     })),
   })),
   /** Older replays due their weekly run on the current library. */
-  retention: z.array(z.object({ replayId: z.string(), request: z.string(), repoPath: z.string(), baseCommit: z.string(), checks: z.array(ReplayCheckSchema) })),
+  retention: z.array(EvolveReplaySchema),
 })
 
 /** Every kernel RPC method: its params (validated by the kernel) and its result. */

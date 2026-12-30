@@ -4,7 +4,7 @@ import { ConsolidateRunner } from '../src/consolidate.ts'
 import type { ReplayDeps } from '../src/replay.ts'
 
 const skill = { name: 'the-answer', description: 'd', body: 'ANSWER=42' }
-const replay = (id: string, runs = { with: 0, without: 0 }) => ({ replayId: id, request: 'do it', repoPath: 'C:/r', baseCommit: 'abc1234', checks: [], runs })
+const replay = (id: string, runs = { with: 0, without: 0 }) => ({ site: 'demo', taskClass: 'campaign', replayId: id, request: 'do it', repoPath: 'C:/r', baseCommit: 'abc1234', checks: [], runs })
 
 /** The kernel calls the runner makes, recorded; `admitUntil` admits that many arms, then refuses. */
 function fakeKernel(work: unknown, admitUntil = Infinity) {

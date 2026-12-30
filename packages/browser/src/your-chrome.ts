@@ -113,6 +113,11 @@ export class YourChrome {
     return this.connected.has(slot(which, site))
   }
 
+  /** False once the target was released, also when its Chrome dropped the connection under it. */
+  holds(target: ChromeTarget): boolean {
+    return this.targets.has(target)
+  }
+
   private link(request: Parameters<Connect>[0]): Promise<Link> {
     const at = slot(request.which, request.site)
     const key = `${at}|${request.caller}`

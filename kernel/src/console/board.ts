@@ -92,7 +92,7 @@ export function consoleBoard(deps: BoardDeps): ConsoleBoard {
     id: String(r.rule_id), name: String(r.name), text: String(r.text), status: String(r.status), updatedAt: String(r.updated_at),
   }))
 
-  const tickets = deps.tickets.list({ limit: TICKETS_SHOWN }).map(t => ({
+  const tickets = deps.tickets.summaries(TICKETS_SHOWN).map(t => ({
     ticketId: t.ticketId, title: t.title, class: t.class, stage: t.stage, reason: t.reason,
     requester: t.requester.kind === 'person' ? 'person' : `${t.requester.kind} ${t.requester.id}`,
     legs: t.legs, createdAt: t.createdAt,

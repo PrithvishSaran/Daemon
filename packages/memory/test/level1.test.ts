@@ -13,6 +13,18 @@ function batchOf(conclusions: Conclusion[], extra: Partial<ConclusionBatch> = {}
 }
 
 describe('memory Level 1, kernel side', () => {
+  it('finds words unique to an episode even when a long query needs term selection', async () => {
+    const { client, owner, paths } = await setup()
+    const batch = await client.call('memory.deriveBatch', { personId: owner, max: 50 })
+    await client.call('memory.applyDerived', {
+      personId: owner, upTo: batch.upTo, batch: batchOf([], { episodeSummary: 'The release codename is Marigold.' }),
+    })
+    for (const query of ['Marigold', 'red blue yellow green pink violet orange purple silver Marigold']) {
+      const result = withReadOnly(paths.dbPath, db => recall(db, { personIds: [owner], query, now: new Date(), maxChars: 4800 }))
+      expect(result.items.map(item => item.kind)).toEqual(['episode'])
+    }
+  })
+
   it('a quote that is not an exact substring of the cited message is rejected and logged; valid conclusions are stored', async () => {
     const { client, q, owner } = await setup()
     const batch = await client.call('memory.deriveBatch', { personId: owner, max: 50 })
@@ -128,7 +140,8 @@ describe('memory Level 1, kernel side', () => {
     const held = await client.call('memory.deriveBatch', { personId: owner, max: 50 })
     await forget('otter')
     await say('The second note after it.')
-    await client.call('memory.applyDerived', { personId: owner, upTo: held.upTo, batch: batchOf([], { episodeSummary: '' }) })
+    await client.call('memory.applyDerived', { personId: owner, upTo: held.upTo, batch: batchOf([], { episodeSummary: 'A pet sleeps in the office.' }) })
+    expect(q('SELECT 1 FROM mem_episodes')).toEqual([])
     expect(await pending()).toEqual(['The second note after it.'])
   })
 
@@ -137,7 +150,7 @@ describe('memory Level 1, kernel side', () => {
     const batch = await client.call('memory.deriveBatch', { personId: owner, max: 50 })
     const [shell] = batch.messages
     await client.call('memory.applyDerived', {
-      personId: owner, upTo: batch.upTo, batch: batchOf([conclusion({ about: owner, text: 'Writes scripts in PowerShell.', evidence: [{ messageId: shell!.id, quote: 'PowerShell' }] })], { episodeSummary: 'Shell talk: moving to PowerShell.' }),
+      personId: owner, upTo: batch.upTo, batch: batchOf([conclusion({ about: owner, text: 'Writes scripts in PowerShell.', evidence: [{ messageId: shell!.id, quote: 'PowerShell' }] })], { episodeSummary: 'Started writing scripts using a different shell.' }),
     })
     const search = () => withReadOnly(paths.dbPath, db => recall(db, { personIds: [owner], query: 'powershell scripts', now: new Date(), maxChars: 4800 }))
     expect(search().items.map(i => i.kind)).toEqual(expect.arrayContaining(['explicit', 'episode', 'message']))

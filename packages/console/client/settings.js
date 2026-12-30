@@ -135,19 +135,9 @@ function Accounts({ p, onDone }) {
 }
 
 function Platforms() {
-  const [view, setView] = useState(null)
   const [open, setOpen] = useState(null)
   const [note, setNote] = useState('')
-  const [error, setError] = useState('')
-  const load = useCallback(async () => {
-    try { setView(await api('platforms')); setError('') } catch (err) { setError(err.message) }
-  }, [])
-  useEffect(() => {
-    void load()
-    if (open) return undefined
-    const timer = setInterval(load, 5000)
-    return () => clearInterval(timer)
-  }, [load, open])
+  const { data: view, error, reload: load } = usePoll('platforms', open ? 0 : 5000)
 
   return h(React.Fragment, null,
     h('h3', null, 'Chat platforms'),
@@ -178,17 +168,7 @@ function Platforms() {
  * offers. Offering a folder is typed on that machine (the server cannot widen its own reach).
  */
 function Machines() {
-  const [view, setView] = useState(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let live = true
-    const load = async () => {
-      try { const v = await api('machines'); if (live) { setView(v); setError('') } } catch (err) { if (live) setError(err.message) }
-    }
-    void load()
-    const timer = setInterval(load, 10000)
-    return () => { live = false; clearInterval(timer) }
-  }, [])
+  const { data: view, error } = usePoll('machines', 10000)
   const access = f => f.access === 'write' ? 'read and write: work can change it directly, or on a copy' : 'read-only: work runs on a copy there'
   return h(React.Fragment, null,
     h('h3', null, 'Machines and folders'),

@@ -102,11 +102,11 @@ export class Desk {
       mkdirSync(dir, { recursive: true })
       const workspace = await this.dsh.workspaceRegistry.create(dir)
       const { policy } = withReadOnly(this.paths.dbPath, readCurrentPolicy)
-      const { provider, model } = resolveRoute(policy, 'desk')
+      const { provider, model, effort } = resolveRoute(policy, 'desk')
       const { agent } = await this.dsh.agents.create({
         sessionId: route.sessionId,
         meta: { cwd: workspace.path, agentPreset: preset.id },
-        agentOptions: { provider, model },
+        agentOptions: { provider, model, ...effort ? { reasoningEffort: effort } : {} },
         setup: presetSetup(this.dsh, preset.id),
       })
       await workspace.attachSession(route.sessionId)
@@ -156,7 +156,8 @@ export class Desk {
       }
       // The card and pinned facts only: they change rarely, so the slot stays cache-stable.
       agent.ctx.systemPrompt.context({ name: 'daemon-memory', order: 9100, interpolate: false, text: () => this.memoryContext(personId) })
-      const live = () => this.dsh.agents.get(agent.id)
+      const sessionId = agent.id
+      const live = () => this.dsh.agents.get(sessionId)
       if (this.level1) {
         const { deriver, runner, policy } = this.level1
         deriver.watch(agent.id, personId, live, () => live()?.status === 'idle')

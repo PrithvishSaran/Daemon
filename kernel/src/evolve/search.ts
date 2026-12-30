@@ -287,10 +287,13 @@ export class Evolve {
   }
 
   private replaysFor(scope: SkillScope): { validation: Replay[], holdout: Replay[] } {
-    const rows = this.db.prepare('SELECT replay_id, request, repo_path, base_commit, checks, project, task_class, holdout FROM replays ORDER BY created_at DESC').all()
-      .filter(r => inScope(scope, { project: String(r.project), taskClass: String(r.task_class) }))
+    const rows = this.db.prepare(`
+      SELECT r.replay_id, r.request, r.repo_path, r.base_commit, r.checks, r.project, t.site_id, r.task_class, r.holdout
+      FROM replays r LEFT JOIN tickets t ON t.ticket_id = r.ticket_id ORDER BY r.created_at DESC
+    `).all()
+      .filter(r => inScope(scope, { project: String(r.project), site: r.site_id == null ? null : String(r.project), taskClass: String(r.task_class) }))
     const view = (r: Record<string, unknown>): Replay => ({
-      replayId: String(r.replay_id), request: String(r.request), repoPath: String(r.repo_path), baseCommit: String(r.base_commit), checks: JSON.parse(String(r.checks)) as Replay['checks'],
+      site: r.site_id == null ? null : String(r.project), taskClass: String(r.task_class), replayId: String(r.replay_id), request: String(r.request), repoPath: String(r.repo_path), baseCommit: String(r.base_commit), checks: JSON.parse(String(r.checks)) as Replay['checks'],
     })
     return {
       validation: rows.filter(r => Number(r.holdout) === 0).slice(0, MAX_VALIDATION).map(view),

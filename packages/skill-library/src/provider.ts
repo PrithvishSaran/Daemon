@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { readFile, readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { SkillScope } from '@daemon/contract'
+import { matchesSkillScope, SkillScopeSchema, type SkillScope } from '@daemon/contract'
 
 /**
  * The skill library as a dsh `SkillProvider` (`docs/subsystems/skills.md`). It lists the
@@ -67,31 +68,35 @@ export interface LibraryContext {
 export class LibraryProvider {
   readonly name = PROVIDER
   private readonly context: LibraryContext
-  private readonly snapshots = new Map<string, Snapshot>()
+  // The harness uses the live agent object as the scope. Dead agents must not keep skill bodies alive.
+  private readonly snapshots = new WeakMap<object, Promise<Snapshot>>()
 
   constructor(context: LibraryContext) {
     this.context = context
   }
 
   async list(options: SkillLookupOptions): Promise<SkillCandidate[]> {
-    const snapshot = this.snapshot(options)
+    const snapshot = await this.snapshot(options)
+    if (!snapshot.skills.size) return []
     const project = this.context.site ?? projectOf(options.cwd)
-    return [...snapshot.skills].filter(([, s]) => matches(s.scope, project, this.context.taskClass)).map(([name, s]) => ({
+    return [...snapshot.skills].filter(([, s]) => matchesSkillScope(s.scope, project, this.context.taskClass, this.context.site)).map(([name, s]) => ({
       name, description: s.description, invocation: { modelInvocable: true, userInvocable: false }, source: PROVIDER, provider: PROVIDER, rank: RANK, locator: name, path: s.path,
     }))
   }
 
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
-    const skill = this.snapshot(options).skills.get(String(candidate.locator))
-    if (!skill) return undefined
+    const skill = (await this.snapshot(options)).skills.get(String(candidate.locator))
+    if (!skill || !matchesSkillScope(skill.scope, this.context.site ?? projectOf(options.cwd), this.context.taskClass, this.context.site)) return undefined
     return { name: candidate.name, description: skill.description, invocation: candidate.invocation, source: PROVIDER, provider: PROVIDER, path: skill.path, content: skill.body }
   }
 
-  private snapshot(options: SkillLookupOptions): Snapshot {
-    const key = typeof options.scope?.id === 'string' ? options.scope.id : 'process'
+  private snapshot(options: SkillLookupOptions): Promise<Snapshot> {
+    const key = options.scope ?? this
     let snapshot = this.snapshots.get(key)
     if (!snapshot) {
-      snapshot = forSession(readLibrary(this.context.dir), key === 'process' ? `process:${process.pid}` : key)
+      const id = typeof options.scope?.id === 'string' ? options.scope.id : `process:${process.pid}`
+      snapshot = readLibrary(this.context.dir).then(library => forSession(library, id))
+      void snapshot.catch(() => this.snapshots.delete(key))
       this.snapshots.set(key, snapshot)
     }
     return snapshot
@@ -99,24 +104,48 @@ export class LibraryProvider {
 }
 
 /** Every active skill in the library folder: `<name>/SKILL.md` with its `meta.json`. */
-export function readLibrary(dir: string): Snapshot {
+export async function readLibrary(dir: string): Promise<Snapshot> {
   const skills = new Map<string, LibrarySkill>()
-  if (!existsSync(dir)) return { skills }
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name, 'SKILL.md')
-    const metaPath = join(dir, name, 'meta.json')
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || !existsSync(path) || !existsSync(metaPath)) continue
-    try {
-      const text = readFileSync(path, 'utf8')
-      const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { description: string, scope: SkillScope }
-      const variantPath = join(dir, name, 'variant.json')
-      const variant = existsSync(variantPath) ? JSON.parse(readFileSync(variantPath, 'utf8')) as LibrarySkill['variant'] : undefined
-      skills.set(name, { description: meta.description, body: text.replace(/^---\n[\s\S]*?\n---\n\n?/, '').trim(), scope: meta.scope ?? {}, path, ...variant ? { variant } : {} })
-    } catch {
-      // A half-written skill is skipped until the next session; the kernel writes whole files.
-    }
+  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
+  // Bound file operations even when many agents start together. Keep catalog order deterministic.
+  const entries = names.filter(name => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))
+  for (let i = 0; i < entries.length; i += 8) {
+    const batch = entries.slice(i, i + 8)
+    const loaded = await Promise.all(batch.map(name => readSkill(join(dir, name))))
+    loaded.forEach((skill, index) => { if (skill) skills.set(batch[index]!, skill) })
   }
   return { skills }
+}
+
+async function readSkill(dir: string): Promise<LibrarySkill | undefined> {
+  try {
+    const path = join(dir, 'SKILL.md')
+    const [text, metaText, variantText] = await Promise.all([
+      readFile(path, 'utf8'),
+      readFile(join(dir, 'meta.json'), 'utf8'),
+      readFile(join(dir, 'variant.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+        return undefined
+      }),
+    ])
+    const meta = JSON.parse(metaText) as { description: string, scope?: SkillScope }
+    if (typeof meta.description !== 'string' || !meta.description.trim()) return undefined
+    const scope = SkillScopeSchema.parse(meta.scope ?? {})
+    const variant = variantText ? JSON.parse(variantText) as LibrarySkill['variant'] : undefined
+    const body = text.replaceAll('\r\n', '\n').replace(/^---\n[\s\S]*?\n---\n\n?/, '').trim()
+    if (!body) return undefined
+    if (variant && (typeof variant.variantId !== 'string' || !Number.isFinite(variant.share) ||
+        variant.share < 0 || variant.share > 1 || typeof variant.body !== 'string' || !variant.body.trim())) {
+      return { description: meta.description, body, scope, path }
+    }
+    return { description: meta.description, body, scope, path, variant }
+  } catch {
+    // A missing or partially published entry should not hide other skills.
+    return undefined
+  }
 }
 
 /**
@@ -125,6 +154,7 @@ export function readLibrary(dir: string): Snapshot {
  * version for its whole life and the share holds across sessions.
  */
 export function forSession(snapshot: Snapshot, key: string): Snapshot {
+  if (!snapshot.skills.size) return snapshot
   const skills = new Map<string, LibrarySkill>()
   for (const [name, skill] of snapshot.skills) {
     const v = skill.variant
@@ -146,9 +176,4 @@ export function projectOf(cwd: string | undefined): string | null {
   }
 }
 
-export function matches(scope: SkillScope, project: string | null, taskClass: string | null): boolean {
-  const glob = (p: string, v: string) => new RegExp(`^${p.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 'i').test(v)
-  const projectOk = !scope.projects?.length || (project !== null && scope.projects.some(p => glob(p, project)))
-  const classOk = !scope.taskClasses?.length || (taskClass !== null && (scope.taskClasses as readonly string[]).includes(taskClass))
-  return projectOk && classOk
-}
+export { matchesSkillScope as matches }

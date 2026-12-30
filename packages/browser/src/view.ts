@@ -43,6 +43,9 @@ export class LiveView {
   private cdp: CDPSession | null = null
   private frame: Frame | null = null
   private seq = 0
+  private transitions = Promise.resolve()
+  private watchers = 0
+  private stopped = false
   private idleTimer: NodeJS.Timeout | undefined
   private readonly waiters = new Set<() => void>()
   /** The size the watching panel asked for, which later tabs open at too; null keeps the session's own. */
@@ -52,13 +55,32 @@ export class LiveView {
     this.context = context
     context.on('page', (page) => {
       this.chosen = null
+      this.refreshTab()
       if (this.fitted !== null) void page.setViewportSize(this.fitted).catch(() => {})
     })
   }
 
-  private async restartStream(): Promise<void> {
-    await this.stopStream()
-    await this.follow()
+  /** A resize, tab switch and multiple viewers can request the same stream concurrently. */
+  private follow(force = false): Promise<void> {
+    const next = this.transitions.then(async () => {
+      if (this.stopped) return
+      const page = this.activePage()
+      if (!force && page === this.page) return
+      await this.stopStream()
+      if (page === null || this.stopped) return
+      try {
+        await this.startStream(page)
+      } catch (error) {
+        await this.stopStream()
+        throw error
+      }
+    })
+    this.transitions = next.catch(() => {})
+    return next
+  }
+
+  private refreshTab(): void {
+    if (this.watchers > 0) void this.follow().catch(() => {})
   }
 
   /**
@@ -73,7 +95,7 @@ export class LiveView {
     await Promise.all(this.context.pages().map(page => page.setViewportSize(size).catch(() => {})))
     // A running screencast keeps the shape it started with, which would skew the picture and every
     // click mapped through it, so it restarts at the new size (and sends a first picture at once).
-    if (this.page !== null) await this.restartStream()
+    if (this.page !== null || this.watchers > 0) await this.follow(true)
     return size
   }
 
@@ -88,16 +110,16 @@ export class LiveView {
     return this.chosen !== null && pages.includes(this.chosen) ? this.chosen : pages.at(-1) ?? null
   }
 
-  /** Follows the newest tab, restarting the screencast when it changes. */
-  private async follow(): Promise<void> {
-    const page = this.activePage()
-    if (page === this.page) return
-    await this.stopStream()
+  private async startStream(page: Page): Promise<void> {
     this.page = page
-    if (page === null) return
     const cdp = await this.context.newCDPSession(page)
+    if (this.stopped || this.page !== page) {
+      await cdp.detach().catch(() => {})
+      return
+    }
     this.cdp = cdp
     cdp.on('Page.screencastFrame', (event) => {
+      if (cdp !== this.cdp || page !== this.activePage()) return
       // The frame's metadata gives the emulated screen, which stays at the session's first size; input
       // is placed in the page's viewport, so that is the size a frame is labelled with.
       const size = page.viewportSize() ?? { width: event.metadata.deviceWidth, height: event.metadata.deviceHeight }
@@ -109,29 +131,40 @@ export class LiveView {
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: JPEG_QUALITY, maxWidth: MAX_WIDTH, maxHeight: MAX_HEIGHT, everyNthFrame: 1 })
     // The screencast only sends changes, so a page that is sitting still needs one picture to start from.
     const size = page.viewportSize() ?? { width: MAX_WIDTH, height: MAX_HEIGHT }
-    const first = await page.screenshot({ type: 'jpeg', quality: JPEG_QUALITY }).catch(() => null)
-    if (first !== null && this.page === page) this.publish(first, size.width, size.height)
+    if (!this.frame && cdp === this.cdp) {
+      const first = await page.screenshot({ type: 'jpeg', quality: JPEG_QUALITY, timeout: 3000 }).catch(() => null)
+      if (first !== null && !this.frame && this.cdp === cdp && this.activePage() === page) this.publish(first, size.width, size.height)
+    }
   }
 
   private async stopStream(): Promise<void> {
     const cdp = this.cdp
     this.cdp = null
     this.page = null
+    this.frame = null
     if (cdp === null) return
     await cdp.send('Page.stopScreencast').catch(() => {})
     await cdp.detach().catch(() => {})
   }
 
-  private keepAlive(): void {
+  /** The idle timeout starts when the last poll ends. A quiet poll can outlast it. */
+  async next(after: number, signal: AbortSignal): Promise<Frame | null> {
+    if (this.stopped || signal.aborted) return null
     clearTimeout(this.idleTimer)
-    this.idleTimer = setTimeout(() => void this.stopStream(), IDLE_STOP_MS)
-    this.idleTimer.unref()
+    this.watchers++
+    try {
+      await this.follow()
+      if (this.stopped || signal.aborted) return null
+      return await this.waitForFrame(after, signal)
+    } finally {
+      if (--this.watchers === 0 && !this.stopped) {
+        this.idleTimer = setTimeout(() => void this.stopStream(), IDLE_STOP_MS)
+        this.idleTimer.unref()
+      }
+    }
   }
 
-  /** The next frame after `after`, or null if the page did not change within the poll window. */
-  async next(after: number, signal: AbortSignal): Promise<Frame | null> {
-    this.keepAlive()
-    await this.follow()
+  private async waitForFrame(after: number, signal: AbortSignal): Promise<Frame | null> {
     if (this.frame !== null && this.frame.seq > after) return this.frame
     await new Promise<void>((resolve) => {
       const done = () => {
@@ -194,6 +227,7 @@ export class LiveView {
     const page = this.context.pages()[index]
     if (page === undefined) return false
     this.chosen = page
+    this.refreshTab()
     return true
   }
 
@@ -203,6 +237,8 @@ export class LiveView {
   }
 
   stop(): void {
+    this.stopped = true
+    for (const wake of this.waiters) wake()
     clearTimeout(this.idleTimer)
     void this.stopStream()
   }

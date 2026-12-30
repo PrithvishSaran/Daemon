@@ -49,6 +49,16 @@ describe('origin projection', () => {
     expect(toolOrigin('job_poll')).toBe('tool')
   })
 
+  it('credits only completed skill calls, including interleaved results', () => {
+    const events = [
+      call(1, 'a', 'skill', { name: 'failed' }),
+      call(2, 'b', 'skill', { name: 'loaded' }),
+      call(3, 'c', 'skill', { name: 'interrupted' }),
+      result(4, 'b', 'instructions'), result(5, 'a', 'not found', true),
+    ]
+    expect(project(events, { context: 'worker', label: 'leg' }).skillLoads).toEqual(['loaded'])
+  })
+
   it('reads a zstd session log and clips long text', () => {
     const dir = mkdtempSync(join(tmpdir(), 'daemon-origin-'))
     try {

@@ -39,6 +39,8 @@ export interface LegReportInput {
   readonly rounds: number
 }
 
+export type TicketSummary = Pick<TicketView, 'ticketId' | 'title' | 'class' | 'requester' | 'createdAt' | 'stage' | 'reason' | 'legs' | 'lastReport'>
+
 const REQUESTERS = new Set(['owner', 'trusted'])
 
 export class Tickets {
@@ -325,6 +327,50 @@ export class Tickets {
     `).all({ person: filter.personId ?? null, limit: filter.limit ?? 50 })
     const views = rows.map(r => this.view(String(r.ticket_id)))
     return filter.live ? views.filter(v => LIVE_STAGES.has(v.stage)) : views
+  }
+
+  /** Dashboard polls need neither the full mandate nor criteria, notes or workspace.
+   * Keep event and report ordering identical to stage(), using three reads per page. */
+  summaries(limit: number): TicketSummary[] {
+    const rows = this.db.prepare(`
+      SELECT t.ticket_id, t.title, t.class, t.requester_kind, t.requester_id, t.created_at,
+        (SELECT COUNT(*) FROM legs WHERE ticket_id = t.ticket_id) AS legs,
+        EXISTS (SELECT 1 FROM legs WHERE ticket_id = t.ticket_id AND ended_at IS NULL) AS running,
+        t.ticket_id IN (SELECT ticket_id FROM questions WHERE state = 'open' AND ticket_id IS NOT NULL) AS asking,
+        t.ticket_id IN (SELECT ticket_id FROM checks WHERE ended_at IS NULL) AS checking
+      FROM tickets t ORDER BY t.created_at DESC LIMIT ?
+    `).all(limit)
+    if (!rows.length) return []
+    const ids = JSON.stringify(rows.map(r => r.ticket_id))
+    const events = Map.groupBy(this.db.prepare(`
+      SELECT ticket_id, seq, kind, reason FROM ticket_events
+      WHERE ticket_id IN (SELECT value FROM json_each(?)) ORDER BY seq
+    `).all(ids), r => r.ticket_id)
+    const reports = Map.groupBy(this.db.prepare(`
+      SELECT ticket_id, status, summary, at, after_event_seq FROM leg_reports
+      WHERE ticket_id IN (SELECT value FROM json_each(?)) ORDER BY rowid
+    `).all(ids), r => r.ticket_id)
+    const maxRestarts = this.policy.current().policy.tickets.maxRestarts
+    const machines = this.machines
+    return rows.map(row => {
+      const ticketId = String(row.ticket_id)
+      const history = reports.get(ticketId) ?? []
+      const last = history.at(-1)
+      const stage = deriveStage({
+        events: (events.get(ticketId) ?? []).map(e => ({ seq: Number(e.seq), kind: String(e.kind), reason: e.reason === null ? null : String(e.reason) })),
+        reports: history.map(r => ({ status: String(r.status), summary: String(r.summary), afterEventSeq: Number(r.after_event_seq) })),
+        legRunning: row.running === 1, openQuestion: row.asking === 1, checking: row.checking === 1, maxRestarts,
+        // Only otherwise queued work depends on machine availability.
+        get siteOffline() { return machines?.offline(ticketId) ?? false },
+        get siteAudit() { return machines?.auditBlocked?.(ticketId) ?? false },
+      })
+      return {
+        ticketId, title: withoutLocalLinks(String(row.title)), class: row.class as TicketView['class'],
+        requester: { kind: row.requester_kind as TicketView['requester']['kind'], id: String(row.requester_id) },
+        createdAt: String(row.created_at), legs: Number(row.legs), ...stage,
+        lastReport: last ? { status: last.status as NonNullable<TicketView['lastReport']>['status'], summary: String(last.summary), at: String(last.at) } : null,
+      }
+    })
   }
 
   stage(ticketId: string): DerivedStage {

@@ -70,11 +70,26 @@ describe('the skill library provider', () => {
     expect(matches({ taskClasses: ['quick'] }, 'x', null)).toBe(false)
   })
 
+  it('requires an explicit site, rechecks the scope on load and isolates broken metadata', async () => {
+    const lib = library()
+    lib.add('only-on-shop', 'Shop playbook', { sites: ['shop'] })
+    lib.add('other', 'Bad scope', { projects: 7 })
+    const shop = new LibraryProvider({ dir: lib.dir, taskClass: 'campaign', site: 'shop' })
+    const [candidate] = await shop.list({})
+    expect(candidate?.name).toBe('only-on-shop')
+    expect(await shop.list({})).toHaveLength(1)
+    const other = new LibraryProvider({ dir: lib.dir, taskClass: 'campaign' })
+    expect(await other.list({ cwd: 'shop' })).toEqual([])
+    expect(await other.get(candidate!, {})).toBeUndefined()
+    expect(matches({ sites: ['shop'] }, 'shop', 'campaign', 'blog')).toBe(false)
+  })
+
   it('an Evolve variant in rollout reaches about its share of sessions, each session keeping one version', async () => {
     const lib = library()
     lib.add('run-tests', 'parent body')
     writeFileSync(join(lib.dir, 'run-tests', 'variant.json'), JSON.stringify({ variantId: 'v1', share: 0.3, body: 'variant body' }))
-    const bodies = Array.from({ length: 400 }, (_, i) => forSession(readLibrary(lib.dir), `session-${i}`).skills.get('run-tests')!.body)
+    const librarySnapshot = await readLibrary(lib.dir)
+    const bodies = Array.from({ length: 400 }, (_, i) => forSession(librarySnapshot, `session-${i}`).skills.get('run-tests')!.body)
     const served = bodies.filter(b => b === 'variant body').length
     expect(served).toBeGreaterThan(80)
     expect(served).toBeLessThan(160)
@@ -84,6 +99,6 @@ describe('the skill library provider', () => {
     const first = (await provider.get(candidate!, session))!.content
     writeFileSync(join(lib.dir, 'run-tests', 'variant.json'), JSON.stringify({ variantId: 'v1', share: first === 'variant body' ? 0 : 1, body: 'variant body' }))
     expect((await provider.get(candidate!, session))!.content).toBe(first)
-    expect(forSession(readLibrary(lib.dir), 'session-7').skills.get('run-tests')!.body).not.toBe(first)
+    expect(forSession(await readLibrary(lib.dir), 'session-7').skills.get('run-tests')!.body).not.toBe(first)
   })
 })

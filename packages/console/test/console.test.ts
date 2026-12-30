@@ -152,7 +152,7 @@ describe('the console agent in the app', () => {
   it('reads daemon\'s platforms and status, and changes a platform; the approval shows a secret only by length and last four', async () => {
     const { paths, store } = await boot()
     const { tools, gate } = mount(paths)
-    expect([...tools.keys()]).toEqual(['daemon_status', 'daemon_settings_change', 'daemon_platform_change', 'daemon_routine_add', 'daemon_work', 'daemon_watch_add'])
+    expect([...tools.keys()]).toEqual(['daemon_status', 'daemon_skill', 'daemon_settings_change', 'daemon_platform_change', 'daemon_routine_add', 'daemon_work', 'daemon_watch_add'])
     const view = await tools.get('daemon_status')!.execute({ section: 'platforms' }) as PlatformsView
     expect(view.platforms.map(p => p.id)).toEqual(['telegram', 'discord', 'slack', 'email', 'github'])
     const status = await tools.get('daemon_status')!.execute({}) as { lines: string[] }
@@ -180,6 +180,18 @@ describe('the console agent in the app', () => {
     expect(await gate({ name: 'daemon_settings_change', arguments: args, agent: { session: 'full-access' } }, allow)).toEqual({ kind: 'allow' })
     expect(await gate({ name: 'daemon_settings_change', arguments: args, agent: { session: 'workspace-write' } }, allow)).toMatchObject({ kind: 'ask' })
     expect(await gate({ name: 'daemon_settings_change', arguments: args, agent: { session: 'full-access' } }, async () => ({ kind: 'deny', reason: 'plan mode' }))).toEqual({ kind: 'deny', reason: 'plan mode' })
+  })
+
+  it('previews skills without a write prompt, requires pinned installs and shows the source before writing', async () => {
+    const { tools, gate } = mount(tempHome())
+    const allow = async () => ({ kind: 'allow' })
+    const url = 'https://github.com/demo/repo'
+    const name = 'daemon_skill'
+    expect(await gate({ name, arguments: { action: 'preview', url } }, allow)).toEqual({ kind: 'allow' })
+    await expect(tools.get(name)!.execute({ action: 'install', url })).rejects.toThrow('Preview first')
+    const args = { action: 'install', url: url + '/blob/' + 'a'.repeat(40) + '/SKILL.md' }
+    expect(await gate({ name, arguments: args }, allow)).toMatchObject({ kind: 'ask', reason: expect.stringContaining(args.url) })
+    expect(await gate({ name, arguments: args }, async () => ({ kind: 'deny' }))).toEqual({ kind: 'deny' })
   })
 
   it('daemon_work asks first, showing where the work runs, its scope, criteria and files; the machines section names where it can run', async () => {

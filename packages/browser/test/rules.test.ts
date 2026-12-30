@@ -229,6 +229,20 @@ describe('room for a session', () => {
     await expect(refused).rejects.toThrow('0.7 GB of 8.0 GB RAM available')
   })
 
+  it('reserves the last slot once across concurrent opens and releases it on failed launch', async () => {
+    const pool = new Sessions({
+      paths: browserPaths('/nowhere'), settings: { ...DEFAULT_SETTINGS, maxSessions: 1 },
+      read: async () => reading(4000), audit: () => {}, blockedPorts: () => [],
+      plan: async () => { throw new Error('launch failed') },
+    })
+    const open = (name: string) => pool.open({ caller: owner, name }).catch(error => error)
+    const [a, b, duplicate] = await Promise.all([open('one'), open('two'), open('one')])
+    expect(a.message).toBe('launch failed')
+    expect(b).toBeInstanceOf(BrowserRefused)
+    expect(duplicate).toBe(a)
+    expect((await open('two')).message).toBe('launch failed')
+  })
+
   it('goes on to launch when there is room', async () => {
     await expect(sessions(4000).open({ caller: owner, name: 'one' })).rejects.toThrow('must not launch')
   })

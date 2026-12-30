@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { judge, pressure, readMachine, summary } from '../src/index.ts'
 import { applyMachineContext, machineTool, type ResourceHost } from '../src/agent.ts'
 import { type MachineReading, cgroupPath, cgroupRoomMb, parseMeminfo, parseNvidiaSmi } from '../src/read.ts'
@@ -101,12 +101,29 @@ describe('what an agent sees', () => {
   }
 
   it('adds the note once per session, on a first step, and again when pressure changes', async () => {
-    let reading = machine()
-    const step = rig(async () => reading)
-    expect(await step(1)).toBe(1)
-    expect(await step(2)).toBe(0)
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      let reading = machine()
+      const read = vi.fn(async () => reading)
+      const step = rig(read)
+      expect(await step(1)).toBe(1)
+      expect(await step(2)).toBe(0)
+      expect(await step(1)).toBe(0)
+      expect(read).toHaveBeenCalledTimes(1)
+      reading = machine({ availableMb: 300 })
+      clock.mockReturnValue(Date.now() + 16_000)
+      expect(await step(1)).toBe(1)
+      expect(read).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('continues without a note when sampling fails and shares the next in-flight sample', async () => {
+    const read = vi.fn(async () => machine()).mockRejectedValueOnce(new Error('unavailable'))
+    const step = rig(read)
     expect(await step(1)).toBe(0)
-    reading = machine({ availableMb: 300 })
-    expect(await step(1)).toBe(1)
+    expect(await Promise.all([step(1), step(1)])).toEqual([1, 0])
+    expect(read).toHaveBeenCalledTimes(2)
   })
 })

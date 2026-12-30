@@ -52,7 +52,7 @@ export function panelState(deps: PanelDeps): PanelState {
   const { db, policy: store, now } = deps
   const at = now()
   const policy = store.current().policy
-  const live = deps.tickets.list({ live: true, limit: 500 })
+  const tickets = deps.tickets.summaries(500)
   const dayStart = new Date(at.getFullYear(), at.getMonth(), at.getDate()).toISOString()
 
   const delivered = db.prepare(`
@@ -71,13 +71,13 @@ export function panelState(deps: PanelDeps): PanelState {
     needs.push({ kind: q.kind === 'approval' ? 'approval' : 'question', ref: String(q.question_id), title: String(q.text).slice(0, 120), detail: `expires ${String(q.expires_at)}`, since: String(q.asked_at) })
   }
   // Waiting for a sleeping machine is not the owner's to act on: it shows under health.
-  for (const t of live.filter(v => v.stage === 'parked' && v.reason !== 'site-offline')) {
+  for (const t of tickets.filter(v => v.stage === 'parked' && v.reason !== 'site-offline')) {
     needs.push({ kind: 'parked', ref: t.ticketId, title: t.title, detail: `parked: ${t.reason ?? 'no reason given'}`, since: t.lastReport?.at ?? t.createdAt })
   }
   // Open incidents: a watch that is failing now.
   needs.push(...incidentNeeds(db))
   const failedSince = new Date(at.getTime() - FAILED_SHOWN_DAYS * 86_400_000).toISOString()
-  for (const t of deps.tickets.list({ limit: 200 }).filter(v => v.stage === 'failed' && (v.lastReport?.at ?? v.createdAt) >= failedSince)) {
+  for (const t of tickets.slice(0, 200).filter(v => v.stage === 'failed' && (v.lastReport?.at ?? v.createdAt) >= failedSince)) {
     needs.push({ kind: 'failed', ref: t.ticketId, title: t.title, detail: `failed: ${t.reason ?? 'unknown'}`, since: t.lastReport?.at ?? t.createdAt })
   }
   for (const p of db.prepare(`
@@ -115,7 +115,7 @@ export function panelState(deps: PanelDeps): PanelState {
         byPurpose,
       },
       spend: { pct: spend.pct, capPct: cap },
-      running: live.filter(v => v.stage === 'running').length,
+      running: tickets.filter(v => v.stage === 'running').length,
       held: {
         held: count("SELECT COUNT(*) AS n FROM outbox_items WHERE state = 'held'"),
         digest: count("SELECT COUNT(*) AS n FROM outbox_items WHERE severity = 'digest' AND folded_into IS NULL AND state IN ('queued', 'held')"),

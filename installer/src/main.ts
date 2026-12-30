@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { resolvePaths } from '../../packages/contract/src/paths.ts'
 import { autostart } from './autostart.ts'
 import { exportHarness } from './dev.ts'
 import { doctor } from './doctor.ts'
@@ -24,6 +25,8 @@ const HELP = `daemon <command>
   status                what is running, and the app's link
   open                  open the app in your browser
   update                pull the newest daemon, rebuild, restart (keeps your data)
+  skill install URL [--dry-run]
+                        preview or install one public GitHub SKILL.md folder for app chats
   autostart on|off      start daemon when you log in
   doctor                check the install and say how to fix each gap
   chrome on [--background] | off | status
@@ -40,6 +43,7 @@ async function main(argv: readonly string[]): Promise<number> {
     args: [...argv],
     allowPositionals: true,
     options: {
+      'dry-run': { type: 'boolean', default: false },
       rebuild: { type: 'boolean', default: false },
       'no-wait': { type: 'boolean', default: false },
       pin: { type: 'string' },
@@ -56,9 +60,26 @@ async function main(argv: readonly string[]): Promise<number> {
     say(HELP)
     return 0
   }
+  if (values['dry-run'] && command !== 'skill') throw new UserError('--dry-run is only available for skill install')
   requireNode()
   const l = layout()
   switch (command) {
+    case 'skill': {
+      const link = positionals[2]
+      if (arg !== 'install' || !link || positionals.length !== 3) throw new UserError('Use daemon skill install URL [--dry-run]')
+      try {
+        const { installGitHubSkill } = await import('../../packages/console/src/github-skill.ts')
+        const result = await installGitHubSkill(link, resolvePaths().dshHome, values['dry-run'])
+        say((values['dry-run'] ? 'Preview of ' : 'Installed ') + result.name + ' (' + result.bytes + ' bytes)\n' + result.pinned)
+        if (values['dry-run']) {
+          say(result.files.map(file => '  ' + JSON.stringify(file)).join('\n'))
+          say('Review the instructions and scripts. To install this revision, run daemon skill install with the pinned link above.')
+        } else say('Location: ' + result.dest + '\nOpen a new Code or daemon chat to use this skill.')
+      } catch (error) {
+        throw new UserError(error instanceof Error ? error.message : String(error))
+      }
+      return 0
+    }
     case 'install':
       install(l, { rebuild: values.rebuild, port: values.port })
       say('\ndaemon is installed. Next: `daemon setup` to sign in to a model, then `daemon start`.')

@@ -297,11 +297,21 @@ describe('Tickets in the kernel', () => {
     const { ticketId } = tickets.createFromTrigger({
       triggerId: request.trigger_id, class: 'quick', title: 'Find Node 18 repos', scope: 'List repositories still on Node 18.', criteria: [{ text: 'List of repos' }],
     })
+    const checkSummary = () => {
+      const view = tickets.view(ticketId)
+      expect(tickets.summaries(1)).toEqual([{
+        ticketId, title: view.title, class: view.class, requester: view.requester, createdAt: view.createdAt,
+        stage: view.stage, reason: view.reason, legs: view.legs, lastReport: view.lastReport,
+      }])
+    }
+    checkSummary()
     const leg = tickets.startLeg(ticketId, `leg-${ticketId}-1`)
+    checkSummary()
     expect(leg.number).toBe(1)
     expect(tickets.view(ticketId).stage).toBe('running')
     tickets.endLeg(leg.legId, { status: 'done', summary: 'Two repos on Node 18.', rounds: 1 })
     tickets.delivered(ticketId, 'relay')
+    checkSummary()
     expect(tickets.view(ticketId)).toMatchObject({ stage: 'ready', legs: 1, lastReport: { status: 'done', summary: 'Two repos on Node 18.' } })
     expect(tickets.liveOnThread(tickets.view(ticketId).threadId)).toBeNull()
 
@@ -311,9 +321,11 @@ describe('Tickets in the kernel', () => {
 
     tickets.park(ticketId, 'budget-pct', 'budget')
     expect(tickets.view(ticketId).stage).toBe('parked')
+    checkSummary()
     kernel.gateway.identity.block('fake:sam', 'owner')
     expect(tickets.resume(ticketId, 'owner')).toEqual({ revoked: 'the requester no longer has an account here' })
     expect(tickets.view(ticketId).stage).toBe('stopped')
+    checkSummary()
   })
 
   it('only the requester, the recipient or the owner can see, message or stop a Ticket', async () => {

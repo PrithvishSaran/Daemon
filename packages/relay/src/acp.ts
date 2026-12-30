@@ -1,7 +1,7 @@
 import { Readable, Writable } from 'node:stream'
 import { ClientSideConnection, PROTOCOL_VERSION, type SessionNotification, ndJsonStream } from '@agentclientprotocol/sdk'
 import type { ModelBroker } from '@daemon/broker'
-import type { HandsPaths } from '@daemon/contract'
+import { type HandsPaths, type Policy, resolveRoute } from '@daemon/contract'
 import { HandsClient, type KernelClient } from '@daemon/core'
 import { type Place, localPlace, proxyWith } from './place.ts'
 import { Activity } from './watchdog.ts'
@@ -36,8 +36,20 @@ export function placeholderToken(ticketId: string, bearer: string): string {
   return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ 'https://api.openai.com/auth': { chatgpt_account_id: `daemon-${ticketId}` }, exp: 4102444800 })}.${bearer}`
 }
 
+/** The hands broker only serves Codex. A different host default leaves hands on its own profile. */
+export function handsRoute(policy: Policy, role: 'worker' | 'checker'): { model: string, effort: string } {
+  const route = resolveRoute(policy, role)
+  const explicit = policy.routes.roles[role] !== undefined
+  if (explicit && route.provider !== 'openai-codex') throw new Error(role + ' requires an openai-codex route on the hands broker')
+  const effort = role === 'worker' ? policy.tickets.workerEffort : policy.tickets.checker.effort
+  return {
+    model: route.provider === 'openai-codex' ? route.model : 'gpt-6.1-terra',
+    effort: explicit && route.effort ? route.effort : effort,
+  }
+}
+
 export async function openAcp(deps: AcpDeps, options: {
-  ticketId: string, session: string, cwd: string, bearer: string, role: 'worker' | 'campaign' | 'checker' | 'replay', brokerRole: 'worker' | 'checker' | 'learner', effort: string
+  ticketId: string, session: string, cwd: string, bearer: string, role: 'worker' | 'campaign' | 'checker' | 'replay', brokerRole: 'worker' | 'checker' | 'learner', effort: string, model: string
   /** The Ticket's class, for the skill library's `taskClasses` scopes. */
   taskClass?: string
   /** The Ticket's site name, for skill and rule scopes. */
@@ -78,7 +90,12 @@ export async function openAcp(deps: AcpDeps, options: {
       requestPermission: async () => ({ outcome: { outcome: 'cancelled' } }),
     }), ndJsonStream(Writable.toWeb(stdio) as WritableStream<Uint8Array>, Readable.toWeb(stdio) as ReadableStream<Uint8Array>))
     await connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
-    const { sessionId } = await connection.newSession({ cwd: options.cwd, mcpServers: [] })
+    const { sessionId, configOptions } = await connection.newSession({ cwd: options.cwd, mcpServers: [] })
+    // dsh's AcpModelControl encodes the route as a JSON pair. Select it before its dependent effort.
+    const value = JSON.stringify(['openai-codex', options.model])
+    if (configOptions?.find(option => option.id === 'model')?.currentValue !== value) {
+      await connection.setSessionConfigOption({ sessionId, configId: 'model', value })
+    }
     await connection.setSessionConfigOption({ sessionId, configId: 'reasoning_effort', value: options.effort })
     return { connection, sessionId, exited, activity, close }
   } catch (error) {

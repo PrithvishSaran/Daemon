@@ -95,23 +95,26 @@ export class EvolveRunner {
   }
 
   private async score(work: EvolveWork, variantId: string, body: string, replay: Replay, seed: number, record: boolean): Promise<boolean> {
-    await this.admit(ARM_ESTIMATE.input)
+    const model = this.model()
+    await this.admit(ARM_ESTIMATE.input, model)
     let passed: boolean | null = null
     let report: unknown = null
     let error: string | null = null
     try {
-      const result = await this.arm(this.deps, replay, { name: work.skill.name, description: work.skill.description, body }, { effort: work.effort, minutes: work.minutes })
+      const result = await this.arm(this.deps, replay, { name: work.skill.name, description: work.skill.description, body }, { model, effort: work.effort, minutes: work.minutes })
       passed = result.passed
       report = result
     } catch (caught) {
       error = String(caught).slice(0, 2000)
     }
     if (record) await this.deps.kernel.call('evolve.run', { roundId: work.roundId, variantId, replayId: replay.replayId, seed, passed, report, error })
-    return passed === true
+    // A failed run supplies no evidence. Do not mark it as a failed task or score a partial set.
+    if (passed === null) throw new Error(error ?? 'Replay failed')
+    return passed
   }
 
-  private async admit(input: number): Promise<void> {
-    const admission = await this.deps.kernel.call('budget.admit', { role: 'learner', model: this.model(), estimate: { ...ARM_ESTIMATE, input } })
+  private async admit(input: number, model = this.runner.model()): Promise<void> {
+    const admission = await this.deps.kernel.call('budget.admit', { role: 'learner', model, estimate: { ...ARM_ESTIMATE, input } })
     if (!admission.ok) throw new OutOfBudget(admission.message)
   }
 }

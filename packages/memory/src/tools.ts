@@ -51,7 +51,7 @@ export function searchTool(c: { dbPath: string, personId: () => string, label: s
       const now = new Date()
       const result = withReadOnly(c.dbPath, db => recall(db, { personIds: [c.personId()], query: String(args.query), now, maxChars: DESK_RECALL_CHARS }))
       for (const drop of result.dropped) c.onDropped?.(drop)
-      return { result: recallBlock(result.items, c.label, now, c.showIds) }
+      return { result: recallBlock(result.items, c.label, now, c.showIds, DESK_RECALL_CHARS) }
     },
   }
 }

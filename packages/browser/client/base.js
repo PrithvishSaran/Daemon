@@ -28,10 +28,10 @@ STYLES.push(`
 .dbw-go > :first-child > * { box-sizing: border-box; width: 100%; }
 `)
 
-async function call(path, body) {
+async function call(path, body, signal) {
   const res = await fetch(API + path, {
     method: body === undefined ? 'GET' : 'POST',
-    credentials: 'same-origin',
+    credentials: 'same-origin', signal,
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -42,16 +42,8 @@ async function call(path, body) {
 
 /** The service's state (sessions, logins, the machine), read every few seconds while mounted. */
 function useBrowserState() {
-  const [state, setState] = useState(null)
-  const [error, setError] = useState('')
-  const reload = useCallback(async () => {
-    try { setState(await call('state')); setError('') } catch (err) { setError(err.message) }
-  }, [])
-  useEffect(() => {
-    void reload()
-    const timer = setInterval(reload, STATE_EVERY_MS)
-    return () => clearInterval(timer)
-  }, [reload])
+  const read = useCallback(signal => call('state', undefined, signal), [])
+  const { data: state, error, setError, reload } = usePagePoll(read, STATE_EVERY_MS)
   return { state, error, setError, reload }
 }
 

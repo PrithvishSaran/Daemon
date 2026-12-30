@@ -10,6 +10,61 @@ window.__ModuleLoader__.load({
     var exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
 
+    // ---- client/poll.js
+    // Shared by both client bundles. A manual refresh supersedes a pending read.
+    // Timer ticks skip busy pages and hidden tabs never keep polling the server.
+    function pagePoll(read, apply, fail) {
+      let active = false
+      let request = null
+      const cancel = () => {
+        request?.abort()
+        request = null
+      }
+      const reload = async () => {
+        if (!active) return
+        cancel()
+        const current = new AbortController()
+        request = current
+        try {
+          const value = await read(AbortSignal.any([current.signal, AbortSignal.timeout(10000)]))
+          if (request === current) apply(value)
+        } catch (err) {
+          if (request === current) fail(err.message)
+        } finally {
+          if (request === current) request = null
+        }
+      }
+      const tick = () => {
+        if (document.hidden) cancel()
+        else if (!request) void reload()
+      }
+      const start = ms => {
+        active = true
+        tick()
+        const timer = ms ? setInterval(tick, ms) : null
+        document.addEventListener('visibilitychange', tick)
+        return () => {
+          active = false
+          cancel()
+          clearInterval(timer)
+          document.removeEventListener('visibilitychange', tick)
+        }
+      }
+      return { start, reload, cancel }
+    }
+
+    function usePagePoll(read, ms) {
+      const [data, setData] = useState(null)
+      const [error, setError] = useState('')
+      const poll = useMemo(() => pagePoll(read, value => {
+        setData(value)
+        setError('')
+      }, setError), [read])
+      useEffect(() => poll.start(ms), [poll, ms])
+      const replace = useCallback(value => { poll.cancel(); setData(value) }, [poll])
+      return { data, error, setError, replace, reload: poll.reload }
+    }
+
     // ---- client/base.js
     // Shared by the Browser page's parts: React and dsh's primitives, the service client,
     // the polled browser state, words for time and places, and the CSS every part adds to.
@@ -41,10 +96,10 @@ window.__ModuleLoader__.load({
     .dbw-go > :first-child > * { box-sizing: border-box; width: 100%; }
     `)
 
-    async function call(path, body) {
+    async function call(path, body, signal) {
       const res = await fetch(API + path, {
         method: body === undefined ? 'GET' : 'POST',
-        credentials: 'same-origin',
+        credentials: 'same-origin', signal,
         headers: body === undefined ? undefined : { 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
@@ -55,16 +110,8 @@ window.__ModuleLoader__.load({
 
     /** The service's state (sessions, logins, the machine), read every few seconds while mounted. */
     function useBrowserState() {
-      const [state, setState] = useState(null)
-      const [error, setError] = useState('')
-      const reload = useCallback(async () => {
-        try { setState(await call('state')); setError('') } catch (err) { setError(err.message) }
-      }, [])
-      useEffect(() => {
-        void reload()
-        const timer = setInterval(reload, STATE_EVERY_MS)
-        return () => clearInterval(timer)
-      }, [reload])
+      const read = useCallback(signal => call('state', undefined, signal), [])
+      const { data: state, error, setError, reload } = usePagePoll(read, STATE_EVERY_MS)
       return { state, error, setError, reload }
     }
 
@@ -162,6 +209,13 @@ window.__ModuleLoader__.load({
     /** Polls the service for frames while mounted and sends the owner's input back. */
     function LiveView({ session, onChanged, fill, stageRef, onShortcut }) {
       const [frame, setFrame] = useState(null)
+      const [hidden, setHidden] = useState(() => document.hidden)
+      useEffect(() => {
+        const update = () => setHidden(document.hidden)
+        document.addEventListener('visibilitychange', update)
+        update()
+        return () => document.removeEventListener('visibilitychange', update)
+      }, [])
       const [closed, setClosed] = useState(false)
       const size = useRef({ width: 1280, height: 800 })
       const ownStage = useRef(null)
@@ -172,6 +226,7 @@ window.__ModuleLoader__.load({
       const driving = session.wheel === 'owner'
 
       useEffect(() => {
+        if (hidden) return undefined
         let live = true
         let url = null
         const stop = new AbortController()
@@ -200,7 +255,7 @@ window.__ModuleLoader__.load({
         }
         void loop()
         return () => { live = false; stop.abort(); if (url) URL.revokeObjectURL(url) }
-      }, [session.id])
+      }, [session.id, hidden])
 
       // Filling the stage (full screen), the page is laid out at the panel's size, as in a browser pane, instead of
       // a desktop-sized page shrunk to fit.
@@ -395,16 +450,9 @@ window.__ModuleLoader__.load({
 
     /** The session's tabs, read while it is on screen; the live view shows the chosen one. */
     function useTabs(id) {
-      const [tabs, setTabs] = useState([])
-      const read = useCallback(async () => {
-        try { setTabs((await call('tabs', { id })).tabs) } catch { setTabs([]) }
-      }, [id])
-      useEffect(() => {
-        void read()
-        const timer = setInterval(read, STATE_EVERY_MS)
-        return () => clearInterval(timer)
-      }, [read])
-      return [tabs, read]
+      const read = useCallback(async signal => (await call('tabs', { id }, signal)).tabs, [id])
+      const { data, reload } = usePagePoll(read, STATE_EVERY_MS)
+      return [data || [], reload]
     }
 
     // ---- client/viewer.js
@@ -691,16 +739,8 @@ window.__ModuleLoader__.load({
     }
 
     function useDesk() {
-      const [desk, setDesk] = useState(null)
-      const [error, setError] = useState('')
-      const reload = useCallback(async () => {
-        try { setDesk(await call('desk')); setError('') } catch (err) { setError(err.message) }
-      }, [])
-      useEffect(() => {
-        void reload()
-        const timer = setInterval(reload, STATE_EVERY_MS)
-        return () => clearInterval(timer)
-      }, [reload])
+      const read = useCallback(signal => call('desk', undefined, signal), [])
+      const { data: desk, error, setError, replace: setDesk } = usePagePoll(read, STATE_EVERY_MS)
       return { desk, error, setError, setDesk }
     }
 
@@ -906,11 +946,14 @@ window.__ModuleLoader__.load({
     function watchDesk(sidebar) {
       let seen = 0
       let stopped = false
+      let pending = false
       const tick = async () => {
         const chat = sidebar.mounted.getSnapshot()
         if (chat === undefined || document.visibilityState !== 'visible') return
+        if (pending) return
+        pending = true
         let desk
-        try { desk = await call('desk') } catch { return }
+        try { desk = await call('desk', undefined, AbortSignal.timeout(10000)) } catch { return } finally { pending = false }
         // The cloud Chrome when the server has one, else the in-app display.
         const work = desk.cloud ? { live: true, chat: desk.cloud.chat, at: desk.cloud.agentAt } : { live: desk.running, chat: desk.chat, at: desk.agentAt }
         if (stopped || sidebar.mounted.getSnapshot() !== chat || !work.live || work.chat !== chat || work.at <= seen) return

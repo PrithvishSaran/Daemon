@@ -25,7 +25,7 @@ export interface ReplaySource {
  * Replays: finished campaigns with a known, executable outcome become frozen
  * tasks. The source is a delivered Ticket whose last verdict passed under a signed contract with at
  * least one command criterion; those commands are the replay's success check. The host freezes the
- * worktree (a bare clone at its first commit); a share of replays, chosen by hash, is held out in
+ * worktree (a bare clone with the task starting commit); a share of replays, chosen by hash, is held out in
  * `learn/eval/` and never used to admit (G5 is Evolve's).
  */
 export class Replays {

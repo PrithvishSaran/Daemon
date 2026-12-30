@@ -49,6 +49,14 @@ export const SkillScopeSchema = z.object({
 
 export type SkillScope = z.output<typeof SkillScopeSchema>
 
+/** Use identical scope rules for the catalog and for scoring replays. Only an explicit site matches sites. */
+export function matchesSkillScope(scope: SkillScope, project: string | null, taskClass: string | null, site: string | null = null): boolean {
+  const glob = (p: string, v: string) => new RegExp('^' + p.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i').test(v)
+  const projectOk = !scope.projects?.length || (project !== null && scope.projects.some(p => glob(p, project)))
+  const classOk = !scope.taskClasses?.length || (taskClass !== null && (scope.taskClasses as readonly string[]).includes(taskClass))
+  return projectOk && classOk && (!scope.sites?.length || (site !== null && scope.sites.includes(site)))
+}
+
 /** One lesson as the reflection proposes it: one delta against one skill, never a rewrite. */
 export const CandidateDraftSchema = z.object({
   /** `rule`: one short house rule for the owner's Keep, not a library skill. */

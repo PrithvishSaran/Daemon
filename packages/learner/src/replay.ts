@@ -1,16 +1,18 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { ModelBroker } from '@daemon/broker'
 import type { HandsPaths, LearnerPolicy, MethodResult } from '@daemon/contract'
-import { isHoldout } from '@daemon/contract'
+import { isHoldout, WORK_BASE_REF } from '@daemon/contract'
 import { HandsClient, type KernelClient } from '@daemon/core'
 import { openAcp } from '@daemon/relay/acp'
 
 /**
  * Replays on the host. A source Ticket's worktree is frozen as a bare clone
- * of its first commit under `learn/replays/` (or `learn/eval/replays/` when held out). One arm is
+ * at its recorded starting commit under `learn/replays/` (or `learn/eval/replays/` when held out). One arm is
  * one fresh hands-world ACP child in a throwaway clone under the hands tickets folder: no baton,
  * no Ticket, no network beyond the egress proxy (which has no bearer for it, so none), its model use
  * the learner's. The `with` arm has the candidate as a project skill (`.agents/skills/<name>`), which
@@ -20,6 +22,8 @@ import { openAcp } from '@daemon/relay/acp'
 export type ReplaySourceView = MethodResult<'learner.replaySources'>['sources'][number]
 
 export interface Replay {
+  readonly site: string | null
+  readonly taskClass: string
   readonly replayId: string
   readonly request: string
   readonly repoPath: string
@@ -46,7 +50,12 @@ export interface ReplayDeps {
   readonly endpoints: { readonly batonUrl: string, readonly proxyUrl: string }
 }
 
-const git = (args: string[], cwd?: string) => execFileSync('git', ['-c', 'core.autocrlf=false', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).toString().trim()
+// Replays share the app host with live chats. Leave the event loop free during clones and checkout.
+const runGit = promisify(execFile)
+async function git(args: string[], cwd?: string): Promise<string> {
+  const { stdout } = await runGit('git', ['-c', 'core.autocrlf=false', ...args], { cwd, windowsHide: true, encoding: 'utf8' })
+  return stdout.trim()
+}
 
 /** Freezes one source Ticket's worktree and records it. Returns null when the worktree is gone. */
 export async function freeze(deps: Pick<ReplayDeps, 'kernel' | 'hands'>, learnDir: string, source: ReplaySourceView, policy: LearnerPolicy): Promise<string | null> {
@@ -54,10 +63,15 @@ export async function freeze(deps: Pick<ReplayDeps, 'kernel' | 'hands'>, learnDi
   if (!existsSync(join(worktree, '.git'))) return null
   const holdout = isHoldout(source.ticketId, policy.holdoutShare)
   const repoPath = join(holdout ? join(policy.evalDir ?? join(learnDir, 'eval'), 'replays') : join(learnDir, 'replays'), source.ticketId, 'repo.git')
-  rmSync(repoPath, { recursive: true, force: true })
-  mkdirSync(join(repoPath, '..'), { recursive: true })
-  git(['clone', '--quiet', '--bare', worktree, repoPath])
-  const baseCommit = git(['rev-list', '--max-parents=0', 'HEAD'], repoPath).split('\n')[0]!
+  await rm(repoPath, { recursive: true, force: true })
+  await mkdir(join(repoPath, '..'), { recursive: true })
+  await git(['clone', '--quiet', '--bare', worktree, repoPath])
+  // A clone omits custom refs. Keep the actual task baseline reachable even after a history rewrite.
+  const recorded = (await git(['for-each-ref', '--format=%(refname)', WORK_BASE_REF], worktree)).split('\n').includes(WORK_BASE_REF)
+  if (recorded) await git(['fetch', '--quiet', 'origin', WORK_BASE_REF + ':' + WORK_BASE_REF], repoPath)
+  const baseCommit = recorded
+    ? await git(['rev-parse', WORK_BASE_REF + '^{commit}'], repoPath)
+    : (await git(['rev-list', '--max-parents=0', 'HEAD'], repoPath)).split('\n')[0]!
   const { replayId } = await deps.kernel.call('learner.replayAdd', { ticketId: source.ticketId, baseCommit, repoPath, project: basename(worktree), holdout })
   return replayId
 }
@@ -80,30 +94,39 @@ export function replayPrompt(request: string): string {
 }
 
 /** One arm: clone, (skill), one ACP prompt under a wall-time limit, then the checks by code. The clone is always removed. */
-export async function runArm(deps: ReplayDeps, replay: Replay, skill: SkillUnderTest | null, options: { effort: string, minutes: number }): Promise<ArmResult> {
+export async function runArm(deps: ReplayDeps, replay: Replay, skill: SkillUnderTest | null, options: { effort: string, minutes: number, model: string }): Promise<ArmResult> {
   const started = Date.now()
   const runId = runFolderId()
   const folder = join(deps.hands.ticketsDir, runId)
   const cwd = join(folder, 'work')
   try {
-    mkdirSync(folder, { recursive: true })
-    git(['clone', '--quiet', replay.repoPath, cwd])
-    git(['-c', 'advice.detachedHead=false', 'checkout', '--quiet', replay.baseCommit], cwd)
+    await mkdir(folder, { recursive: true })
+    await git(['clone', '--quiet', replay.repoPath, cwd])
+    await git(['-c', 'advice.detachedHead=false', 'checkout', '--quiet', replay.baseCommit], cwd)
     if (skill) {
       const dir = join(cwd, '.agents', 'skills', skill.name)
-      mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n---\n\n${skill.body}\n`)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'SKILL.md'), `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n---\n\n${skill.body}\n`)
     }
     const session = await openAcp(deps, {
-      ticketId: runId, session: 'leg-1', cwd, bearer: randomBytes(16).toString('hex'), role: 'replay', brokerRole: 'learner', effort: options.effort,
+      ticketId: runId, session: 'leg-1', cwd, bearer: randomBytes(16).toString('hex'), role: 'replay', brokerRole: 'learner', effort: options.effort, model: options.model,
+      taskClass: replay.taskClass, site: replay.site ?? undefined,
     })
     try {
       const prompt = session.connection.prompt({ sessionId: session.sessionId, prompt: [{ type: 'text', text: replayPrompt(replay.request) }] })
       let timer: NodeJS.Timeout | undefined
       const timedOut = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), options.minutes * 60_000) })
-      const outcome = await Promise.race([prompt.then(() => 'done' as const, () => 'error' as const), session.exited, timedOut])
-      clearTimeout(timer)
-      if (outcome === 'timeout') await session.connection.cancel({ sessionId: session.sessionId }).catch(() => {})
+      try {
+        const outcome = await Promise.race([prompt, session.exited, timedOut])
+        if (outcome === 'timeout') {
+          void session.connection.cancel({ sessionId: session.sessionId }).catch(() => {})
+          throw new Error('Replay timed out')
+        }
+        if (outcome === 'exited') throw new Error('Replay worker exited before completing the turn')
+        if (outcome.stopReason !== 'end_turn') throw new Error('Replay interrupted: ' + outcome.stopReason)
+      } finally {
+        clearTimeout(timer)
+      }
     } finally {
       await session.close()
     }
@@ -120,7 +143,7 @@ export async function runArm(deps: ReplayDeps, replay: Replay, skill: SkillUnder
       hands.close()
     }
   } finally {
-    rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
-    rmSync(join(deps.hands.homesDir, runId), { recursive: true, force: true, maxRetries: 5 })
+    await rm(folder, { recursive: true, force: true, maxRetries: 5 })
+    await rm(join(deps.hands.homesDir, runId), { recursive: true, force: true, maxRetries: 5 })
   }
 }

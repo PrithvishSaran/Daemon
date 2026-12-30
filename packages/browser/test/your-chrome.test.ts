@@ -93,9 +93,12 @@ describe('Chrome on the owner\'s machine', () => {
     expect(connect).toHaveBeenCalledTimes(1)
     expect(yours.status().own).toMatch(/^not available: Chrome is not open/)
     connect.mockImplementation(async () => ({ browser: chrome.browser, site: 'laptop' }))
-    await yours.attach('own', 'owner', true)
+    const held = await yours.attach('own', 'owner', true)
     expect(connect).toHaveBeenCalledTimes(2)
+    expect(yours.holds(held)).toBe(true)
     chrome.disconnect()
+    // An agent still holding the target must not reuse it: its calls answer "browser has been closed".
+    expect(yours.holds(held)).toBe(false)
     now += 1
     await yours.attach('own', 'owner')
     expect(connect).toHaveBeenCalledTimes(3)

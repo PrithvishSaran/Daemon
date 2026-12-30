@@ -9,7 +9,7 @@ import { z } from 'zod'
 const ReplayCheckSchema = z.object({ id: z.string(), command: z.string(), expectExit: z.number().int(), expectOutput: z.string().optional(), timeoutSeconds: z.number().int() })
 
 export const EvolveReplaySchema = z.object({
-  replayId: z.string(), request: z.string(), repoPath: z.string(), baseCommit: z.string(), checks: z.array(ReplayCheckSchema),
+  site: z.string().nullable(), taskClass: z.string(), replayId: z.string(), request: z.string(), repoPath: z.string(), baseCommit: z.string(), checks: z.array(ReplayCheckSchema),
 })
 
 export const EvolveWorkSchema = z.object({

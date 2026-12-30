@@ -1,6 +1,6 @@
 import { CONCLUSION_BATCH_JSON_SCHEMA, type MemoryPolicy } from '@daemon/contract'
 import { withReadOnly } from '@daemon/core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Deriver, type MemoryRun, type MemoryRunRequest } from '../src/deriver.ts'
 import { recall } from '../src/recall.ts'
 import { eventually, setup } from './kernel-fixture.ts'
@@ -48,6 +48,24 @@ function dreamCard(request: MemoryRunRequest): MemoryRun {
 }
 
 describe('memory Level 1 deriver in the host', () => {
+  it('reuses the idle timer through a burst and retires a disposed Desk', async () => {
+    const { client, owner } = await setup()
+    const policy = vi.fn(() => level1({ idleSeconds: 1 }))
+    const deriver = new Deriver({ kernel: client, runner: fakeRunner(quoteFirst).runner, policy })
+    vi.useFakeTimers()
+    try {
+      deriver.watch('gone', owner, () => undefined, () => false)
+      for (let i = 0; i < 100; i++) deriver.activity('gone')
+      expect(policy).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(4000)
+      deriver.activity('gone')
+      expect(policy).toHaveBeenCalledTimes(1)
+    } finally {
+      await deriver.stop()
+      vi.useRealTimers()
+    }
+  })
+
   it('`/new` runs the memory preset on the pending messages and the kernel stores what passes', async () => {
     const { deriver, requests, q, owner } = await deriverWith(quoteFirst)
     await deriver.newSession(owner)

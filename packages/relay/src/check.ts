@@ -1,6 +1,6 @@
 import { type CodeRun, workBaseExpr } from '@daemon/contract'
 import { HandsClient } from '@daemon/core'
-import { type AcpSession, openAcp } from './acp.ts'
+import { type AcpSession, handsRoute, openAcp } from './acp.ts'
 import { placeOf } from './place.ts'
 import { checkerPrompt } from './checker-prompt.ts'
 import { type LegDeps, describe } from './leg.ts'
@@ -61,7 +61,7 @@ export async function runCheck(deps: LegDeps, checkId: string, signal: AbortSign
     }
     const brief = await deps.kernel.call('brief.for', { ticketId: input.ticketId, session: `check-${input.bearerLeg}`, role: 'checker' })
     acp = await openAcp(deps, {
-      ticketId: input.ticketId, session: `check-${input.bearerLeg}`, cwd: work, bearer, role: 'checker', brokerRole: 'checker', effort: policy.tickets.checker.effort, place,
+      ticketId: input.ticketId, session: `check-${input.bearerLeg}`, cwd: work, bearer, role: 'checker', brokerRole: 'checker', ...handsRoute(policy, 'checker'), place,
     })
     const deadline = new Promise<'timeout'>(resolve => setTimeout(resolve, policy.tickets.legMinutes * 60_000, 'timeout').unref())
     const aborted = new Promise<'aborted'>(resolve => signal.addEventListener('abort', () => resolve('aborted'), { once: true }))

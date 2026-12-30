@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { PLATFORM_IDS, type PlatformChange, ROUTINE_EXAMPLE, ROUTINE_FORMAT, WATCH_EXAMPLE, WATCH_FORMAT } from '@daemon/contract'
+import { resolvePaths, PLATFORM_IDS, type PlatformChange, ROUTINE_EXAMPLE, ROUTINE_FORMAT, WATCH_EXAMPLE, WATCH_FORMAT } from '@daemon/contract'
 import type { KernelCall } from './api.ts'
+import { installGitHubSkill, isPinnedManifest } from './github-skill.ts'
 import { readSelfSkill } from './skill.ts'
 
 /**
  * The console agent's tools: the chat in daemon's own dsh app is the owner at the keyboard, so it
- * reads daemon's live state and changes settings and chat platforms directly. The two change tools
+ * reads daemon's live state and manages settings, skills and chat platforms. Change tools
  * still go through dsh's approval prompt first (`approvalReason`), which shows the change with any
  * secret masked.
  */
@@ -21,7 +22,7 @@ export interface ConsoleTool {
   readonly execute: (args: Record<string, unknown>) => Promise<unknown>
 }
 
-export const CHANGE_TOOLS = ['daemon_settings_change', 'daemon_platform_change', 'daemon_routine_add', 'daemon_watch_add', 'daemon_work'] as const
+export const CHANGE_TOOLS = ['daemon_settings_change', 'daemon_platform_change', 'daemon_routine_add', 'daemon_watch_add', 'daemon_work', 'daemon_skill'] as const
 
 function tool(name: string, description: string, properties: Record<string, unknown>, required: string[], run: (args: Record<string, unknown>) => Promise<unknown>): ConsoleTool {
   return {
@@ -62,6 +63,7 @@ export function platformChange(args: Record<string, unknown>): PlatformChange {
 export function approvalReason(name: string, args: Record<string, unknown>): string {
   if (name === 'daemon_settings_change') return `Change daemon's settings: ${String(args.summary ?? '')}\n${String(args.patch ?? '')}`
   if (name === 'daemon_routine_add' || name === 'daemon_watch_add') return `Add or replace a daemon ${name === 'daemon_routine_add' ? 'routine' : 'watch'}:\n${String(args.file ?? '')}`
+  if (name === 'daemon_skill') return 'Install third-party instructions and supporting files for future app chats from ' + String(args.url)
   if (name === 'daemon_work') return workReason(args)
   let change: PlatformChange
   try {
@@ -86,15 +88,7 @@ function workReason(args: Record<string, unknown>): string {
 
 export function consoleTools(call: KernelCall, owner: () => string): ConsoleTool[] {
   return [
-    tool('daemon_status', [
-      'Read daemon\'s own live state. Call it before answering anything about daemon: its chat platforms (gateways), memory, learning, self-improvement, routines or settings.',
-      'section "capabilities": everything daemon can do and which tool or command does it (the daemon skill); read it before saying daemon cannot do something.',
-      'section "overview" (default): memory, learning, self-improvement, routines, as they are now.',
-      'section "platforms": the chat platforms (Telegram, Discord, Slack, email, GitHub): on or off, connection state, settings, which tokens are saved (never their values) and setup steps.',
-      'section "config": the settings (Policy), whole or at a dotted path such as learner.enabled.',
-      'section "scorecard": the last 7 days of numbers against the weeks before.',
-      'section "machines": the machines linked to daemon (this server, each of the owner\'s computers by name) and the folders each offers, named <machine>:<folder> as daemon_work takes them. To add a computer the owner presses Add a computer on the Computer page, or you tell them to send /site pair.',
-    ].join(' '), {
+    tool('daemon_status', 'Verify live daemon state before reporting it. Use overview by default, config for settings, platforms for connections, machines for linked computers and folders, scorecard for recent performance. Capabilities returns the full daemon skill. Skip it if already loaded.', {
       section: { type: 'string', enum: ['capabilities', 'overview', 'platforms', 'config', 'scorecard', 'machines'] },
       path: { type: 'string', description: 'With config: a dotted path; leave out for all settings.' },
     }, [], async (args) => {
@@ -104,6 +98,17 @@ export function consoleTools(call: KernelCall, owner: () => string): ConsoleTool
       if (args.section === 'machines') return call('sites.view', {})
       if (args.section === 'config') return call('policy.view', typeof args.path === 'string' && args.path !== '' ? { path: args.path } : {})
       return call('self.status', { personId: owner() })
+    }),
+
+    tool('daemon_skill', 'Preview a public GitHub skill URL. Only when the owner requests installation, install the pinned URL from preview. Never run setup scripts.', {
+      action: { type: 'string', enum: ['preview', 'install'] },
+      url: { type: 'string', description: 'HTTPS GitHub repository, folder or SKILL.md link.' },
+    }, ['action', 'url'], async (args) => {
+      const url = String(args.url)
+      const preview = args.action === 'preview'
+      if (!preview && (args.action !== 'install' || !isPinnedManifest(url))) throw new Error('Preview first and use the pinned SKILL.md URL')
+      const result = await installGitHubSkill(url, resolvePaths().dshHome, preview)
+      return preview ? result : { installed: result.name, pinned: result.pinned, next: 'Use the skill by name in a new daemon or Code chat.' }
     }),
 
     tool('daemon_settings_change', [

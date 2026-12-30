@@ -5,7 +5,7 @@ import { kernelCall } from './api.ts'
 import { CHANGE_TOOLS, type ConsoleTool, approvalReason, consoleTools } from './tools.ts'
 
 /**
- * Mounted inside the `daemon` agent preset (the default in daemon's app): gives the app's chat
+ * Mounted inside the `daemon` and Ops presets: gives the app's chat
  * daemon's tools. A change tool's call returns `ask` from dsh's `tools/pre-execute`, so the app
  * shows the owner the change (secrets masked) before it runs. In Full access the session's approval
  * policy is `never`, under which dsh rejects every ask unseen: there the call runs without asking,
@@ -34,6 +34,7 @@ export function apply(ctx: Context): void {
   for (const tool of consoleTools(kernelCall(resolvePaths()), owner)) seams.tools.register(tool)
   seams.on('tools/pre-execute', async (exec, next) => {
     if (!(CHANGE_TOOLS as readonly string[]).includes(exec.name)) return next()
+    if (exec.name === 'daemon_skill' && (exec.arguments as { action?: unknown } | null)?.action === 'preview') return next()
     // Later gates (plan mode, read-only) may still refuse; the owner is asked only about a call they allow.
     const decision = await next()
     if (decision.kind === 'deny' || decision.kind === 'cancel') return decision

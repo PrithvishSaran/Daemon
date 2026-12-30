@@ -37,8 +37,9 @@ const TAIL = `
 `
 
 export function buildClient(): string {
-  const parts = CLIENT_FILES.map((name) => {
-    const text = readFileSync(new URL(`client/${name}.js`, root), 'utf8').replace(/\r\n/g, '\n').trimEnd()
+  const parts = ['poll', ...CLIENT_FILES].map((name) => {
+    const path = name === 'poll' ? '../core/poll.js' : `client/${name}.js`
+    const text = readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n').trimEnd()
     return `    // ---- client/${name}.js\n${text.split('\n').map(line => (line === '' ? '' : `    ${line}`)).join('\n')}`
   })
   return `${HEAD}\n${parts.join('\n\n')}\n${TAIL}`

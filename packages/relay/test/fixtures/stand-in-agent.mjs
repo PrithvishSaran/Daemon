@@ -23,7 +23,7 @@ async function modelStep() {
   const response = await fetch(`${broker}/codex/responses`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ model: 'gpt-6.1-terra', input: [{ role: 'user', content: 'work' }], stream: true }),
+    body: JSON.stringify({ model, input: [{ role: 'user', content: 'work' }], stream: true }),
   })
   if (!response.ok) throw new Error(`model request refused: HTTP ${response.status} ${await response.text()}`)
   await response.text()
@@ -32,6 +32,8 @@ async function modelStep() {
 // A learner replay: no baton. It writes answer.txt: the `ANSWER=` of a project skill if
 // one is present, else its own guess from the task's `[own:<x>]` tag.
 async function replay(text) {
+  if (text.includes('[interrupt]')) return { stopReason: 'cancelled' }
+  if (text.includes('[check-scope]') && (process.env.DAEMON_TICKET_CLASS !== 'campaign' || process.env.DAEMON_SITE !== 'demo')) throw Error('missing replay scope')
   await modelStep()
   let answer = null
   const skills = join(cwd, '.agents', 'skills')
@@ -47,6 +49,7 @@ async function replay(text) {
 
 let cancelled = null
 let cwd = process.cwd()
+let model = 'gpt-6.1-terra'
 let effort = null
 // The continue prompt does not repeat the title, so the first prompt's title is kept.
 let title = ''
@@ -60,7 +63,11 @@ const agent = new AgentSideConnection(() => ({
     return { sessionId: 'stand-in-session' }
   },
   async setSessionConfigOption(params) {
-    effort = params.value
+    if (params.configId === 'model') {
+      const [provider, id] = JSON.parse(params.value)
+      if (provider !== 'openai-codex') throw Error('wrong provider')
+      model = id
+    } else effort = params.value
     return { configOptions: [] }
   },
   async authenticate() {},

@@ -4,7 +4,7 @@ import type { ReflectRunner } from '../src/capture.ts'
 import { EvolveRunner } from '../src/evolve.ts'
 import type { ReplayDeps } from '../src/replay.ts'
 
-const replay = (id: string) => ({ replayId: id, request: `request ${id}`, repoPath: 'C:/r', baseCommit: 'abc1234', checks: [] })
+const replay = (id: string) => ({ site: 'demo', taskClass: 'campaign', replayId: id, request: `request ${id}`, repoPath: 'C:/r', baseCommit: 'abc1234', checks: [] })
 const work = (overrides: Record<string, unknown> = {}) => ({
   roundId: 'round1', skill: { name: 'run-tests', description: 'd' }, parent: { variantId: 'p1', body: 'Run the tests.\nNever push.', evaluated: false },
   failures: [{ request: 'request v1', checks: [{ id: 'c1', output: 'lint failed' }] }], validation: [replay('v1')], holdout: [replay('h1')],
@@ -70,6 +70,20 @@ describe('the Evolve runner', () => {
     expect(calls.find(([m]) => m === 'evolve.harness')![1]).toEqual({ roundId: 'round1', ...harness })
     expect(arms).toBe(0)
     expect(calls.some(([m]) => m === 'evolve.judge')).toBe(false)
+  })
+
+  it('does not score a partial replay set or penalize a rollout when the worker drops', async () => {
+    const job = { rolloutId: 'ro1', variantId: 'v9', body: 'b', replays: [replay('v1')] }
+    for (const observe of [[], [job]]) {
+      const { kernel, calls } = fakeKernel(work({ observe }))
+      const line = await new EvolveRunner({
+        replay: { kernel } as unknown as ReplayDeps, runner: mutation({}), ...on(), model: () => 'm',
+        arm: async () => { throw new Error('worker dropped') },
+      }).tick()
+      expect(line).toContain('worker dropped')
+      expect(calls.some(([method]) => method === 'evolve.observe' || method === 'evolve.judge')).toBe(false)
+      if (!observe.length) expect(calls.find(([method]) => method === 'evolve.run')?.[1]).toMatchObject({ passed: null })
+    }
   })
 
   it('observes live rollouts first, stops the round when the budget refuses and says why, and does nothing while Evolve is off', async () => {
